@@ -8,6 +8,9 @@ services:
   timeline:
     build: .
     image: timeline:local
+    # The image runs at 10035. ./data belongs to whoever checked the repo out, so the local run
+    # takes that person's uid from `task container:start`.
+    user: '${LOCAL_UID:-10035}:${LOCAL_GID:-10035}'
     ports:
       - '3000:3000'
     env_file: .env

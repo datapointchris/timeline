@@ -139,7 +139,9 @@ task container:stop
 ```
 
 `container:start` runs `docker-compose.local.yml`. It mounts `./data`, which holds the database
-`npm run dev` uses, and applies any pending migrations to it on start. It takes port 3000, so stop
+`npm run dev` uses, and applies any pending migrations to it on start. The image runs the server at
+uid 10035. The local run passes your own uid instead, so the server can write the `./data` you own.
+In production, the host directory mounted at `/app/data` has to be owned by 10035. It takes port 3000, so stop
 `npm run dev` first. Its logs are `docker compose -f docker-compose.local.yml logs -f`.
 
 The `.env` is required because the image lays files out differently from a checkout. Its migrations

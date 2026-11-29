@@ -42,6 +42,15 @@ COPY --from=builder /app/server/package.json ./server/package.json
 COPY --from=builder /app/client/dist ./client-dist
 COPY --from=builder /app/package.json ./package.json
 
+# The server runs at uid 10035, a uid of its own. node's image ships a `node` user at 1000, which
+# is usually a person's login on the host, so the server never runs as `node`. The host directory
+# mounted at /app/data has to be owned by 10035.
+RUN addgroup -S -g 10035 timeline \
+  && adduser -S -D -H -u 10035 -G timeline -s /sbin/nologin timeline \
+  && mkdir -p /app/data \
+  && chown 10035:10035 /app/data
+USER 10035:10035
+
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=20s \
   CMD ["wget", "-qO-", "http://localhost:3000/api/health"]

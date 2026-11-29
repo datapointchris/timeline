@@ -73,7 +73,14 @@ tasks:
     preconditions:
       - sh: test -f .env
         msg: 'No .env at the repo root. Copy .env.example to .env.'
+    env:
+      LOCAL_UID:
+        sh: id -u
+      LOCAL_GID:
+        sh: id -g
     cmds:
+      # Docker creates a missing bind-mount source as root, which the server's uid cannot write.
+      - mkdir -p data
       - docker compose -f docker-compose.local.yml up -d --build --wait
 
   container:stop:
