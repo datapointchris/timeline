@@ -33,14 +33,18 @@ async function handleFilter(params: { search?: string; type?: EventType; tag?: s
   currentFilters.value = params
 
   if (params.search) {
-    let results = await searchEvents(params.search)
     // /events/search takes no type or tag, so the ids matching them come from the list endpoint.
-    if (params.type || params.tag) {
-      const matching = await api.events.list({ type: params.type, tag: params.tag })
+    // Neither request reads the other's result, so both start at once.
+    const [results, matching] = await Promise.all([
+      searchEvents(params.search),
+      params.type || params.tag ? api.events.list({ type: params.type, tag: params.tag }) : null,
+    ])
+    if (matching) {
       const matchingIds = new Set(matching.map((e) => e.id))
-      results = results.filter((e) => matchingIds.has(e.id))
+      searchResults.value = results.filter((e) => matchingIds.has(e.id))
+    } else {
+      searchResults.value = results
     }
-    searchResults.value = results
   } else {
     searchResults.value = null
     await fetchEvents({ type: params.type, tag: params.tag })
