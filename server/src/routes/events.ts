@@ -2,7 +2,26 @@ import type { Request, Response } from 'express'
 import { Router } from 'express'
 import { getAllEvents, getEventById, createEvent, updateEvent, deleteEvent, searchEvents } from '../services/events.service.js'
 import { isDuplicateKey, sendError } from '../errors.js'
+import { acceptsOnly, type BodyFields } from '../request-body.js'
 import type { CreateEventInput, UpdateEventInput } from 'shared'
+
+const UPDATE_EVENT_FIELDS: BodyFields<UpdateEventInput> = {
+  title: true,
+  summary: true,
+  details: true,
+  date_start: true,
+  date_end: true,
+  date_precision: true,
+  date_display: true,
+  is_bce: true,
+  type: true,
+}
+
+const CREATE_EVENT_FIELDS: BodyFields<CreateEventInput> = {
+  ...UPDATE_EVENT_FIELDS,
+  id: true,
+  tags: true,
+}
 
 const router = Router()
 
@@ -50,7 +69,8 @@ router.get('/:id', (req: Request, res: Response) => {
 })
 
 router.post('/', (req: Request, res: Response) => {
-  const input: CreateEventInput = req.body
+  const input: unknown = req.body
+  if (!acceptsOnly(input, CREATE_EVENT_FIELDS, res)) return
 
   if (!input.id || !input.title) {
     sendError(res, 400, 'id and title are required')
@@ -70,7 +90,9 @@ router.post('/', (req: Request, res: Response) => {
 })
 
 router.put('/:id', (req: Request, res: Response) => {
-  const input: UpdateEventInput = req.body
+  const input: unknown = req.body
+  if (!acceptsOnly(input, UPDATE_EVENT_FIELDS, res)) return
+
   const event = updateEvent(req.params.id, input)
 
   if (!event) {

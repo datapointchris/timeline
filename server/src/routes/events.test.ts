@@ -97,7 +97,7 @@ describe('Events API', () => {
       await request(app).post('/api/events').send({
         id: 'main-event',
         title: 'Main Event',
-        content: '<p>Test content</p>',
+        details: '<p>Test content</p>',
       })
 
       const response = await request(app).get('/api/events/main-event')
@@ -130,6 +130,18 @@ describe('Events API', () => {
       const response = await request(app).put('/api/events/non-existent').send({ title: 'Updated' })
 
       expect(response.status).toBe(404)
+    })
+
+    it('should refuse a field it does not read, and write nothing', async () => {
+      await request(app).post('/api/events').send({ id: 'strict-update', title: 'Original' })
+
+      const response = await request(app).put('/api/events/strict-update').send({ title: 'Changed', subtitle: 'Changed' })
+
+      expect(response.status).toBe(422)
+      expect(response.body.code).toBe('unknown_field')
+      expect(response.body.field).toBe('subtitle')
+      const stored = await request(app).get('/api/events/strict-update')
+      expect(stored.body.title).toBe('Original')
     })
   })
 

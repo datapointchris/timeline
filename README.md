@@ -99,6 +99,10 @@ Events are written with `POST`, `PUT` and `DELETE` under `/api/events`. A tag is
 /api/tags/events/<id>/tags`, and a relationship with `POST /api/relationships`. `server/src/routes/`
 holds every route. An event read carries a `media` list, and no route writes to it.
 
+A write body may name only the fields its route reads. Any other field is refused before anything
+is written, with 422, code `unknown_field`, and `field` naming it. A misspelled field is therefore an
+error rather than a change silently left out.
+
 The app has no login. Anything that can reach the port can create, edit and delete events. Put an
 authenticating proxy in front of it before it faces a network.
 

@@ -7,7 +7,15 @@ import {
   getRelationshipById,
 } from '../services/relationships.service.js'
 import { InvalidRelationshipTypeError, isDuplicateKey, NotFoundError, SelfRelationshipError, sendError } from '../errors.js'
+import { acceptsOnly, type BodyFields } from '../request-body.js'
 import type { CreateRelationshipInput } from 'shared'
+
+const CREATE_RELATIONSHIP_FIELDS: BodyFields<CreateRelationshipInput> = {
+  source_id: true,
+  target_id: true,
+  type: true,
+  notes: true,
+}
 
 const router = Router()
 
@@ -17,7 +25,8 @@ router.get('/events/:eventId/relationships', (req: Request, res: Response) => {
 })
 
 router.post('/', (req: Request, res: Response) => {
-  const input: CreateRelationshipInput = req.body
+  const input: unknown = req.body
+  if (!acceptsOnly(input, CREATE_RELATIONSHIP_FIELDS, res)) return
 
   if (!input.source_id || !input.target_id || !input.type) {
     sendError(res, 400, 'source_id, target_id, and type are required')

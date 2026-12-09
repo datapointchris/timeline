@@ -2,6 +2,13 @@ import type { Request, Response } from 'express'
 import { Router } from 'express'
 import { getAllTags, getTagsForEvent, addTagToEvent, removeTagFromEvent } from '../services/tags.service.js'
 import { NotFoundError, sendError } from '../errors.js'
+import { acceptsOnly, type BodyFields } from '../request-body.js'
+
+interface AddTagInput {
+  name: string
+}
+
+const ADD_TAG_FIELDS: BodyFields<AddTagInput> = { name: true }
 
 const router = Router()
 
@@ -16,7 +23,10 @@ router.get('/events/:eventId/tags', (req: Request, res: Response) => {
 })
 
 router.post('/events/:eventId/tags', (req: Request, res: Response) => {
-  const { name } = req.body
+  const input: unknown = req.body
+  if (!acceptsOnly(input, ADD_TAG_FIELDS, res)) return
+
+  const { name }: { name: unknown } = input
 
   if (!name || typeof name !== 'string') {
     sendError(res, 400, 'Tag name is required')

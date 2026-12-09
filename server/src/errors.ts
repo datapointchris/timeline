@@ -6,7 +6,7 @@ import type { Response } from 'express'
 // Routes branch on the class, and the response carries the code beside the message,
 // so a client or test decides on the code and the wording stays free to change.
 
-export type ErrorCode = 'not_found' | 'invalid_relationship_type' | 'self_relationship' | 'duplicate'
+export type ErrorCode = 'not_found' | 'invalid_relationship_type' | 'self_relationship' | 'duplicate' | 'unknown_field'
 
 export class NotFoundError extends Error {
   readonly code = 'not_found' satisfies ErrorCode
@@ -29,7 +29,13 @@ export function isDuplicateKey(error: unknown): boolean {
 }
 
 // The one error body every answer carries: the status text, a sentence a person reads,
-// and the code a client branches on where the failure has one.
-export function sendError(res: Response, status: number, message: string, code?: ErrorCode): void {
-  res.status(status).json({ error: STATUS_CODES[status] ?? 'Error', message, ...(code && { code }) })
+// and the code a client branches on where the failure has one. A refused body field
+// is named in `field`.
+export function sendError(res: Response, status: number, message: string, code?: ErrorCode, field?: string): void {
+  res.status(status).json({
+    error: STATUS_CODES[status] ?? 'Error',
+    message,
+    ...(code && { code }),
+    ...(field !== undefined && { field }),
+  })
 }
