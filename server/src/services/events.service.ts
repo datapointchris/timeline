@@ -60,21 +60,14 @@ export function getAllEvents(filters?: { tag?: string; type?: string; after?: nu
     params.before = filters.before
   }
 
+  if (filters?.tag) {
+    query += ' AND id IN (SELECT et.event_id FROM event_tags et JOIN tags t ON t.id = et.tag_id WHERE t.name = :tag)'
+    params.tag = filters.tag
+  }
+
   query += ` ${CHRONOLOGICAL}`
 
-  let events = db.prepare(query).all(params) as SummaryRow[]
-
-  if (filters?.tag) {
-    const tagFilter = db.prepare(`
-      SELECT e.id FROM events e
-      JOIN event_tags et ON e.id = et.event_id
-      JOIN tags t ON et.tag_id = t.id
-      WHERE t.name = ?
-    `)
-    const taggedEvents = tagFilter.all(filters.tag) as Array<{ id: string }>
-    const taggedIds = new Set(taggedEvents.map((e) => e.id))
-    events = events.filter((e) => taggedIds.has(e.id))
-  }
+  const events = db.prepare(query).all(params) as SummaryRow[]
 
   return events.map(toEventSummary)
 }

@@ -90,6 +90,22 @@ describe('Events API', () => {
       expect(response.body).toHaveLength(1)
       expect(response.body[0].type).toBe('book')
     })
+
+    it('should filter by tag, alone and with type', async () => {
+      await request(app)
+        .post('/api/events')
+        .send({ id: 'tagged-book', title: 'Tagged book', type: 'book', tags: ['ancient'] })
+      await request(app)
+        .post('/api/events')
+        .send({ id: 'tagged-event', title: 'Tagged event', type: 'event', tags: ['ancient'] })
+      await request(app).post('/api/events').send({ id: 'untagged-book', title: 'Untagged book', type: 'book' })
+
+      const byTag = await request(app).get('/api/events?tag=ancient')
+      expect(byTag.body.map((e: { id: string }) => e.id).sort()).toEqual(['tagged-book', 'tagged-event'])
+
+      const byTagAndType = await request(app).get('/api/events?tag=ancient&type=book')
+      expect(byTagAndType.body.map((e: { id: string }) => e.id)).toEqual(['tagged-book'])
+    })
   })
 
   describe('GET /api/events/:id', () => {
