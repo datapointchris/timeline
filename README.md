@@ -87,7 +87,7 @@ details beside any already open, so several read side by side.
 ```bash
 curl localhost:3000/api/events                        # every event; ?type= and ?tag= narrow it
 curl 'localhost:3000/api/events?after=-500&before=0'  # events from 500 BCE through 1 BCE
-curl 'localhost:3000/api/events/search?q=revolution'  # substring match on title, summary and details
+curl 'localhost:3000/api/events/search?q=revolution'  # substring match on title, summary and details; ?type= and ?tag= narrow it
 curl localhost:3000/api/events/french-revolution      # one event, its tags, media and links both ways
 curl localhost:3000/api/tags                          # every tag
 ```

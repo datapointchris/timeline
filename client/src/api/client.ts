@@ -61,7 +61,12 @@ export const api = {
         method: 'DELETE',
       }),
 
-    search: (query: string) => request<EventSummary[]>(`/events/search?q=${encodeURIComponent(query)}`),
+    search: (query: string, params?: { type?: string; tag?: string }) => {
+      const searchParams = new URLSearchParams({ q: query })
+      if (params?.type) searchParams.set('type', params.type)
+      if (params?.tag) searchParams.set('tag', params.tag)
+      return request<EventSummary[]>(`/events/search?${searchParams.toString()}`)
+    },
   },
 
   tags: {

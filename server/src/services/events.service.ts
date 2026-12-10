@@ -41,9 +41,16 @@ function toEventSummary(row: SummaryRow): EventSummary {
   return { ...row, is_bce: Boolean(row.is_bce) }
 }
 
-export function getAllEvents(filters?: { tag?: string; type?: string; after?: number; before?: number }): EventSummary[] {
-  let query = `SELECT ${SUMMARY_COLUMNS} FROM events WHERE 1=1`
-  const params: Record<string, string | number> = {}
+export interface EventFilters {
+  tag?: string
+  type?: string
+  after?: number
+  before?: number
+}
+
+// Returns the AND clauses that narrow an events query to the filters, and puts each value in params.
+function filterClauses(filters: EventFilters | undefined, params: Record<string, string | number>): string {
+  let query = ''
 
   if (filters?.type) {
     query += ' AND type = :type'
@@ -65,7 +72,12 @@ export function getAllEvents(filters?: { tag?: string; type?: string; after?: nu
     params.tag = filters.tag
   }
 
-  query += ` ${CHRONOLOGICAL}`
+  return query
+}
+
+export function getAllEvents(filters?: EventFilters): EventSummary[] {
+  const params: Record<string, string | number> = {}
+  const query = `SELECT ${SUMMARY_COLUMNS} FROM events WHERE 1=1${filterClauses(filters, params)} ${CHRONOLOGICAL}`
 
   const events = db.prepare(query).all(params) as SummaryRow[]
 
@@ -283,17 +295,17 @@ export function deleteEvent(id: string): boolean {
   return result.changes > 0
 }
 
-export function searchEvents(query: string): EventSummary[] {
-  const pattern = `%${query}%`
+export function searchEvents(query: string, filters?: EventFilters): EventSummary[] {
+  const params: Record<string, string | number> = { pattern: `%${query}%` }
   const results = db
     .prepare(
       `
     SELECT ${SUMMARY_COLUMNS} FROM events
-    WHERE title LIKE ? OR summary LIKE ? OR details LIKE ?
+    WHERE (title LIKE :pattern OR summary LIKE :pattern OR details LIKE :pattern)${filterClauses(filters, params)}
     ${CHRONOLOGICAL}
   `,
     )
-    .all(pattern, pattern, pattern) as SummaryRow[]
+    .all(params) as SummaryRow[]
 
   return results.map(toEventSummary)
 }

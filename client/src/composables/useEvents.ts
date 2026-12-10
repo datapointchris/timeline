@@ -83,11 +83,11 @@ export function useEvents() {
     }
   }
 
-  async function searchEvents(query: string) {
+  async function searchEvents(query: string, params?: { type?: string; tag?: string }) {
     loading.value = true
     error.value = null
     try {
-      return await api.events.search(query)
+      return await api.events.search(query, params)
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to search events'
       throw e

@@ -53,7 +53,10 @@ router.get('/search', (req: Request, res: Response) => {
     return
   }
 
-  const events = searchEvents(query)
+  const events = searchEvents(query, {
+    tag: req.query.tag as string | undefined,
+    type: req.query.type as string | undefined,
+  })
   res.json(events)
 })
 

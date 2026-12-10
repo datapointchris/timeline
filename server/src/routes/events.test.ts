@@ -204,6 +204,25 @@ describe('Events API', () => {
       expect(one.body.details).toBe('<p>zarathustra</p>')
     })
 
+    it('should narrow a search by tag and type', async () => {
+      await request(app)
+        .post('/api/events')
+        .send({ id: 'rome-book', title: 'Rome', type: 'book', tags: ['ancient'] })
+      await request(app)
+        .post('/api/events')
+        .send({ id: 'rome-event', title: 'Plain', details: 'rome', type: 'event', tags: ['ancient'] })
+      await request(app).post('/api/events').send({ id: 'rome-untagged', title: 'Rome', type: 'book' })
+      await request(app)
+        .post('/api/events')
+        .send({ id: 'athens', title: 'Athens', type: 'book', tags: ['ancient'] })
+
+      const byTag = await request(app).get('/api/events/search?q=rome&tag=ancient')
+      expect(byTag.body.map((e: { id: string }) => e.id).sort()).toEqual(['rome-book', 'rome-event'])
+
+      const byTagAndType = await request(app).get('/api/events/search?q=rome&tag=ancient&type=book')
+      expect(byTagAndType.body.map((e: { id: string }) => e.id)).toEqual(['rome-book'])
+    })
+
     it('should return 400 if query is missing', async () => {
       const response = await request(app).get('/api/events/search')
 

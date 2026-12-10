@@ -7,7 +7,6 @@ import EventForm from '../components/EventForm.vue'
 import FilterBar from '../components/FilterBar.vue'
 import SlideOver from '../components/SlideOver.vue'
 import { useEvents } from '../composables/useEvents'
-import { api } from '../api/client'
 import type { EventSummary, EventType } from 'shared/types'
 
 const { events, fetchEvents, searchEvents } = useEvents()
@@ -33,18 +32,7 @@ async function handleFilter(params: { search?: string; type?: EventType; tag?: s
   currentFilters.value = params
 
   if (params.search) {
-    // /events/search takes no type or tag, so the ids matching them come from the list endpoint.
-    // Neither request reads the other's result, so both start at once.
-    const [results, matching] = await Promise.all([
-      searchEvents(params.search),
-      params.type || params.tag ? api.events.list({ type: params.type, tag: params.tag }) : null,
-    ])
-    if (matching) {
-      const matchingIds = new Set(matching.map((e) => e.id))
-      searchResults.value = results.filter((e) => matchingIds.has(e.id))
-    } else {
-      searchResults.value = results
-    }
+    searchResults.value = await searchEvents(params.search, { type: params.type, tag: params.tag })
   } else {
     searchResults.value = null
     await fetchEvents({ type: params.type, tag: params.tag })
