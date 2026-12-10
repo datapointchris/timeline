@@ -199,28 +199,31 @@ export function getEventById(id: string): EventWithRelations | null {
 export function createEvent(input: CreateEventInput): TimelineEvent {
   const now = new Date().toISOString()
 
-  const stmt = db.prepare(`
-    INSERT INTO events (id, title, summary, details, date_start, date_end, date_precision, date_display, is_bce, type, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
+  // The event and its tag links commit together, so a failed link leaves no event behind.
+  // A tag named twice links once, which leaves the events primary key as the only key
+  // these inserts can repeat.
+  const insertEventWithTags = db.transaction(() => {
+    const stmt = db.prepare(`
+      INSERT INTO events (id, title, summary, details, date_start, date_end, date_precision, date_display, is_bce, type, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
 
-  stmt.run(
-    input.id,
-    input.title,
-    input.summary || null,
-    input.details || null,
-    input.date_start || null,
-    input.date_end || null,
-    input.date_precision || null,
-    input.date_display || null,
-    input.is_bce ? 1 : 0,
-    input.type || null,
-    now,
-    now,
-  )
+    stmt.run(
+      input.id,
+      input.title,
+      input.summary || null,
+      input.details || null,
+      input.date_start || null,
+      input.date_end || null,
+      input.date_precision || null,
+      input.date_display || null,
+      input.is_bce ? 1 : 0,
+      input.type || null,
+      now,
+      now,
+    )
 
-  if (input.tags && input.tags.length > 0) {
-    for (const tagName of input.tags) {
+    for (const tagName of new Set(input.tags ?? [])) {
       const existingTag = db.prepare('SELECT id FROM tags WHERE name = ?').get(tagName) as { id: number } | undefined
       let tagId: number
 
@@ -233,7 +236,9 @@ export function createEvent(input: CreateEventInput): TimelineEvent {
 
       db.prepare('INSERT INTO event_tags (event_id, tag_id) VALUES (?, ?)').run(input.id, tagId)
     }
-  }
+  })
+
+  insertEventWithTags()
 
   return toTimelineEvent(db.prepare('SELECT * FROM events WHERE id = ?').get(input.id) as EventRow)
 }

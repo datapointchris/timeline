@@ -36,6 +36,17 @@ describe('Events API', () => {
       expect(getResponse.body.tags.map((t: { name: string }) => t.name)).toContain('philosophy')
     })
 
+    it('should link a tag named twice once', async () => {
+      const response = await request(app)
+        .post('/api/events')
+        .send({ id: 'repeated-tag', title: 'Repeated tag', tags: ['history', 'history'] })
+
+      expect(response.status).toBe(201)
+
+      const getResponse = await request(app).get('/api/events/repeated-tag')
+      expect(getResponse.body.tags.map((t: { name: string }) => t.name)).toEqual(['history'])
+    })
+
     it('should return 400 if id is missing', async () => {
       const response = await request(app).post('/api/events').send({
         title: 'No ID Event',
