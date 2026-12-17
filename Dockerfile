@@ -1,30 +1,42 @@
 # syntax=docker/dockerfile:1.7
-FROM node:24-alpine AS builder
+# Both installs below start from this stage: the native build tools and the dependency manifests.
+FROM node:24-alpine AS toolchain
 WORKDIR /app
 
 # better-sqlite3 needs python/make/g++ at install time for native compilation
 RUN apk add --no-cache python3 make g++
 
-# Install deps with the lockfile and per-workspace package.json files only,
-# so this layer only invalidates when dependencies change, not on every source edit.
+# The lockfile and per-workspace package.json files only, so the install layers
+# only invalidate when dependencies change, not on every source edit.
 COPY package.json package-lock.json ./
 COPY server/package.json server/
 COPY client/package.json client/
 COPY shared/package.json shared/
-RUN npm ci
 
 # Build all workspaces. shared is type-only (its build is a no-op echo),
 # server compiles via tsc to server/dist, client builds the Vite SPA to client/dist.
+FROM toolchain AS builder
+RUN npm ci
 COPY . .
-# Pruning in the same layer as the build keeps the dev dependencies out of the
-# image rather than leaving them in an earlier layer for a later one to hide.
-# The prune produces a single hoisted node_modules tree the runtime stage can
-# copy without re-running npm.
-RUN npm run build && npm prune --omit=dev
+RUN npm run build
+
+# The server workspace's production dependencies, and nothing else. The client
+# reaches the image as the built SPA, so its own packages (Vue, the editor and
+# what they pull in) would sit in node_modules unread by anything that runs.
+# The tree is hoisted to /app/node_modules, where the server resolves it.
+FROM toolchain AS server-dependencies
+RUN npm ci --omit=dev --workspace=server
 
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+
+# The server starts with node alone, so the runtime holds none of the package
+# managers node's image ships: npm, npx, corepack and yarn, with the packages
+# bundled inside them. Nothing in the container runs them.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+  /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+  /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # Copy only the runtime artifacts. Notes:
 #  - shared/ is intentionally absent: every server import from 'shared' is
@@ -35,7 +47,7 @@ ENV NODE_ENV=production
 #    two levels above server/dist, would look in /app/server/migrations.
 #  - client-dist is at /app/client-dist to match the default STATIC_DIR in
 #    server/src/index.ts.
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=server-dependencies /app/node_modules ./node_modules
 COPY --from=builder /app/server/dist ./server/dist
 COPY --from=builder /app/server/migrations ./migrations
 COPY --from=builder /app/server/package.json ./server/package.json
