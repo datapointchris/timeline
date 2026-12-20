@@ -25,6 +25,9 @@ jobs:
   # client, server and shared packages, and the server's tests.
   validate:
     uses: ./.github/workflows/validate.yml
+    permissions:
+      actions: write
+      contents: read
 
   # The image goes out tagged with the release's version, sha-<12>, beside
   # sha-<7> and latest. A version already published is never built again, so
