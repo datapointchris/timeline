@@ -23,18 +23,29 @@ RUN npm run build
 # The server workspace's production dependencies, and nothing else. The client
 # reaches the image as the built SPA, so its own packages (Vue, the editor and
 # what they pull in) would sit in node_modules unread by anything that runs.
+# This stage's manifest declares the server as the only workspace. npm decides
+# which packages are dev-only across every declared workspace. A package that
+# the server reaches only through a dev tool, such as postcss through vitest
+# and vite, is a production package of the client's Vue. With the client
+# declared, --omit=dev would keep it. The lockfile still fixes every version,
+# and npm ci prunes the client's entries as unused.
 # The tree is hoisted to /app/node_modules, where the server resolves it.
 FROM toolchain AS server-dependencies
-RUN npm ci --omit=dev --workspace=server
+RUN npm pkg set --json 'workspaces=["server"]' \
+  && npm ci --omit=dev
 
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 
+# node's alpine tag is rebuilt on its own schedule, so it can trail Alpine's
+# security fixes for its OS packages, busybox among them. Upgrading here takes
+# every published fix at each build.
 # The server starts with node alone, so the runtime holds none of the package
 # managers node's image ships: npm, npx, corepack and yarn, with the packages
 # bundled inside them. Nothing in the container runs them.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
   /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
   /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
