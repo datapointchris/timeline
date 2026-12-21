@@ -223,18 +223,15 @@ export function createEvent(input: CreateEventInput): TimelineEvent {
       now,
     )
 
+    const findTag = db.prepare('SELECT id FROM tags WHERE name = ?')
+    const insertTag = db.prepare('INSERT INTO tags (name) VALUES (?)')
+    const linkTag = db.prepare('INSERT INTO event_tags (event_id, tag_id) VALUES (?, ?)')
+
     for (const tagName of new Set(input.tags ?? [])) {
-      const existingTag = db.prepare('SELECT id FROM tags WHERE name = ?').get(tagName) as { id: number } | undefined
-      let tagId: number
+      const existingTag = findTag.get(tagName) as { id: number } | undefined
+      const tagId = existingTag ? existingTag.id : Number(insertTag.run(tagName).lastInsertRowid)
 
-      if (existingTag) {
-        tagId = existingTag.id
-      } else {
-        const result = db.prepare('INSERT INTO tags (name) VALUES (?)').run(tagName)
-        tagId = Number(result.lastInsertRowid)
-      }
-
-      db.prepare('INSERT INTO event_tags (event_id, tag_id) VALUES (?, ?)').run(input.id, tagId)
+      linkTag.run(input.id, tagId)
     }
   })
 
