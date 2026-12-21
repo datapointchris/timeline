@@ -1,9 +1,6 @@
--- Bridge migration: this is the initial Drizzle migration applied against a
--- codebase that previously created the same schema via raw `CREATE TABLE IF NOT
--- EXISTS` calls in server/src/db/index.ts. Every CREATE here uses IF NOT EXISTS
--- so the migration is a no-op against pre-existing dev databases — Drizzle
--- still records it as applied in __drizzle_migrations, and future migrations
--- run normally without this exception.
+-- Every CREATE here uses IF NOT EXISTS, so this migration also applies to a
+-- database whose tables already exist. Drizzle records it as applied in
+-- __drizzle_migrations either way. Later migrations carry no IF NOT EXISTS.
 CREATE TABLE IF NOT EXISTS `event_tags` (
 	`event_id` text NOT NULL,
 	`tag_id` integer NOT NULL,
