@@ -4,7 +4,7 @@ import { pinoHttp } from 'pino-http'
 import eventsRouter from './routes/events.js'
 import relationshipsRouter from './routes/relationships.js'
 import tagsRouter from './routes/tags.js'
-import { db } from './db/index.js'
+import { isDatabaseReady } from './db/index.js'
 import { logger } from './lib/logger.js'
 import { sendError } from './errors.js'
 
@@ -40,8 +40,7 @@ export function createApp() {
 
   app.get('/api/ready', (_req, res) => {
     try {
-      const dbCheck = db.prepare('SELECT 1 as ok').get() as { ok: number } | undefined
-      if (dbCheck?.ok !== 1) {
+      if (!isDatabaseReady()) {
         res.status(503).json({ status: 'not_ready', database: 'unexpected_response' })
         return
       }

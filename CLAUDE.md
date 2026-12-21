@@ -20,6 +20,20 @@ the constraints to keep when changing the repo.
 - **The server imports only types from `shared`.** The runtime image ships no `shared/`. README §
   "The container" describes the layout.
 
+## The database is the one external effect, and it has one door
+
+The server's only effect outside the process is its SQLite database. `server/src/db/index.ts` opens
+the one connection, `db`, and owns everything that touches it outside a query: the path, the
+pragmas, the migrations, the readiness check `isDatabaseReady` and closing. A transaction attaches
+through `db.transaction`, and tests get an in-memory database from the same module.
+
+- **Only `server/src/services/*.service.ts` query `db`.** Routes and `app.ts` call a service or a
+  function from `db/index.ts`, never `db` itself.
+- **Three files reach `db` directly, each for its own reason:**
+  - `server/src/db/seed.ts` empties the tables and writes the sample data.
+  - `server/src/test/setup.ts` empties every table before each test.
+  - `server/src/app.test.ts` makes `db.prepare` throw, to test the readiness route's failure answer.
+
 ## Deployment
 
 **Production runs behind an authenticating reverse proxy.**

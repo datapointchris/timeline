@@ -32,6 +32,12 @@ export function initializeDatabase(): void {
   migrate(drizzleDb, { migrationsFolder: MIGRATIONS_FOLDER })
 }
 
+// Throws when the query fails, so a caller can tell a failing database from an unexpected answer.
+export function isDatabaseReady(): boolean {
+  const row = db.prepare('SELECT 1 as ok').get() as { ok: number } | undefined
+  return row?.ok === 1
+}
+
 export function closeDatabase(): void {
   db.close()
 }
