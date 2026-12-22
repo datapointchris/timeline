@@ -20,7 +20,7 @@ if (isProduction) {
   // alongside the server bundle. Serve it AFTER the /api routes so API paths
   // win over any same-name static asset, then fall back to index.html for
   // client-side routing (Vue Router history mode).
-  const staticDir = process.env.STATIC_DIR ?? path.resolve(__dirname, '..', '..', 'client-dist')
+  const staticDir = process.env.TIMELINE_STATIC_DIR ?? path.resolve(__dirname, '..', '..', 'client-dist')
   app.use(express.static(staticDir))
   app.get('*', (_req, res) => {
     res.sendFile(path.join(staticDir, 'index.html'))

@@ -32,7 +32,7 @@ curl localhost:5173/api/ready     # {"status":"ready","database":"connected",...
 
 Then open <http://localhost:5173>. The sample events are on the timeline.
 
-`data/` is gitignored. `DATABASE_PATH` puts the file anywhere else. The database runs in WAL mode,
+`data/` is gitignored. `TIMELINE_DATABASE_PATH` puts the file anywhere else. The database runs in WAL mode,
 so SQLite keeps `timeline.db-wal` and `timeline.db-shm` beside it.
 
 `db:seed` deletes every event, tag, relationship and media row before it inserts the samples. A
@@ -150,7 +150,7 @@ In production, the host directory mounted at `/app/data` has to be owned by 1003
 
 The `.env` is required because the image lays files out differently from a checkout. Its migrations
 sit at `/app/migrations`, and the server's default looks in `/app/server/migrations`.
-`MIGRATIONS_FOLDER` in `.env.example` points it at the right one. `.env.example` documents every
+`TIMELINE_MIGRATIONS_DIR` in `.env.example` points it at the right one. `.env.example` documents every
 variable the server reads.
 
 With `NODE_ENV=production` the server also serves the built app. The `/api` routes come first, so an
@@ -216,7 +216,7 @@ names its own span processors, and the SDK then builds none from those variables
 ## Checks — only the server has tests, and they run in memory
 
 ```bash
-npm test      # the server's suite, on an in-memory database whatever DATABASE_PATH names
+npm test      # the server's suite, on an in-memory database whatever TIMELINE_DATABASE_PATH names
 task lint     # eslint, prettier --check and every workspace's type check, writing nothing
 task format   # apply the lint autofixes, then prettier --write
 ```

@@ -9,11 +9,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const isTest = process.env.NODE_ENV === 'test' || process.env.VITEST === 'true'
 
-// src/test/setup.ts deletes every row before each test, so a suite pointed at DATABASE_PATH would
-// wipe that database. Tests always open :memory:.
-const DB_PATH = isTest ? ':memory:' : (process.env.DATABASE_PATH ?? path.join(__dirname, '..', '..', '..', 'data', 'timeline.db'))
+const retiredPath = process.env.DATABASE_PATH
+if (retiredPath && retiredPath !== process.env.TIMELINE_DATABASE_PATH) {
+  throw new Error('DATABASE_PATH is retired: set TIMELINE_DATABASE_PATH instead')
+}
 
-const MIGRATIONS_FOLDER = process.env.MIGRATIONS_FOLDER ?? path.join(__dirname, '..', '..', 'migrations')
+// src/test/setup.ts deletes every row before each test, so a suite pointed at TIMELINE_DATABASE_PATH would
+// wipe that database. Tests always open :memory:.
+const DB_PATH = isTest ? ':memory:' : (process.env.TIMELINE_DATABASE_PATH ?? path.join(__dirname, '..', '..', '..', 'data', 'timeline.db'))
+
+const MIGRATIONS_DIR = process.env.TIMELINE_MIGRATIONS_DIR ?? path.join(__dirname, '..', '..', 'migrations')
 
 // better-sqlite3 creates a missing database file but refuses a missing directory.
 if (DB_PATH !== ':memory:') {
@@ -29,7 +34,7 @@ db.pragma('foreign_keys = ON')
 
 export function initializeDatabase(): void {
   const drizzleDb = drizzle(db)
-  migrate(drizzleDb, { migrationsFolder: MIGRATIONS_FOLDER })
+  migrate(drizzleDb, { migrationsFolder: MIGRATIONS_DIR })
 }
 
 // Throws when the query fails, so a caller can tell a failing database from an unexpected answer.
