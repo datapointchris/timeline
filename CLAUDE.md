@@ -34,6 +34,39 @@ through `db.transaction`, and tests get an in-memory database from the same modu
   - `server/src/test/setup.ts` empties every table before each test.
   - `server/src/app.test.ts` makes `db.prepare` throw, to test the readiness route's failure answer.
 
+## The editor and the timeline packages are accepted, and each runs with the page's full reach
+
+The four `@tiptap` packages and `vis-timeline` with `vis-data` run in the browser, inside the app's
+own page. The app has no login, and its page carries no content security policy. So code in either
+one could call every `/api` route and send what it read to any host.
+
+- **What each is given.**
+  - TipTap is imported only by `client/src/components/EventForm.vue`. It holds the `details` text of
+    the event being written, and hands it back as HTML.
+  - `vis-timeline` is imported only by `client/src/components/Timeline.vue`. It holds the id, title
+    and dates of each event drawn.
+- **Why each is accepted.**
+  - TipTap gives formatted text whose HTML comes from a fixed schema. A plain textarea keeps no
+    formatting. A hand-built editable element would take whatever markup a paste brings.
+  - `vis-timeline` pans and zooms from BCE to modern dates, and stacks the events that overlap. No
+    browser control does that, and a hosted timeline would hand every event to its vendor.
+- **The blast radius of one leak.** Whoever receives it gets every event, tag and relationship. The
+  same code could also edit or delete them, so the database backup is the way back. The page holds
+  no credential of the app's own.
+- **What bounds it.** `package-lock.json` fixes each version by its hash, and `npm ci` installs only
+  those. No file that npm installs for `@tiptap` 3.14.0, `vis-timeline` 8.5.0 or `vis-data` 8.0.3
+  names `fetch(`, `XMLHttpRequest`, `sendBeacon`, `WebSocket` or `EventSource`. Repeat this search
+  when a version moves:
+
+  ```bash
+  rg --no-ignore -l 'fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource' \
+    node_modules/@tiptap node_modules/vis-timeline node_modules/vis-data
+  ```
+
+**TipTap does not sanitize stored `details`.** The API stores the HTML that a write sends, and
+`SlideOver.vue` and `EventDetailPage.vue` render it with `v-html`. So anyone who can write an event
+can run a script in the page of whoever opens it.
+
 ## Deployment
 
 **Production runs behind an authenticating reverse proxy.**
