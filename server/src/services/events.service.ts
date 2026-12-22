@@ -1,8 +1,8 @@
 import { db } from '../db/index.js'
+import { getTagsForEvent, linkTagsToEvent } from './tags.service.js'
 import type {
   EventSummary,
   TimelineEvent,
-  Tag,
   Media,
   Relationship,
   EventWithRelations,
@@ -89,15 +89,7 @@ export function getEventById(id: string): EventWithRelations | null {
 
   if (!event) return null
 
-  const tags = db
-    .prepare(
-      `
-    SELECT t.* FROM tags t
-    JOIN event_tags et ON t.id = et.tag_id
-    WHERE et.event_id = ?
-  `,
-    )
-    .all(id) as Tag[]
+  const tags = getTagsForEvent(id)
 
   const media = db.prepare('SELECT * FROM media WHERE event_id = ?').all(id) as Media[]
 
@@ -223,16 +215,7 @@ export function createEvent(input: CreateEventInput): TimelineEvent {
       now,
     )
 
-    const findTag = db.prepare('SELECT id FROM tags WHERE name = ?')
-    const insertTag = db.prepare('INSERT INTO tags (name) VALUES (?)')
-    const linkTag = db.prepare('INSERT INTO event_tags (event_id, tag_id) VALUES (?, ?)')
-
-    for (const tagName of new Set(input.tags ?? [])) {
-      const existingTag = findTag.get(tagName) as { id: number } | undefined
-      const tagId = existingTag ? existingTag.id : Number(insertTag.run(tagName).lastInsertRowid)
-
-      linkTag.run(input.id, tagId)
-    }
+    linkTagsToEvent(input.id, input.tags ?? [])
   })
 
   insertEventWithTags()

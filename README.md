@@ -57,7 +57,8 @@ Dates are text. `date_start` and `date_end` take `1886` or `1886-07-04`. `is_bce
 `c. 500 BCE`. The timeline pans from 1000 BCE to 2100 CE.
 
 An event's `details` are rich text, written in a TipTap editor and stored as HTML. Tags are free
-names. A tag is created the first time an event uses it.
+names, which the server stores trimmed and in lowercase. A tag is created the first time an event
+uses it.
 
 A relationship is stored once, from a source event to a target, with a type and optional notes.
 Reading an event returns both directions. Outgoing links arrive as `relationships`. Incoming links

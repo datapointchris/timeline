@@ -1,4 +1,5 @@
 import { db, initializeDatabase } from './index.js'
+import { linkTagsToEvent } from '../services/tags.service.js'
 
 interface SeedEvent {
   id: string
@@ -213,10 +214,6 @@ function seed() {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
 
-  const insertTag = db.prepare('INSERT OR IGNORE INTO tags (name) VALUES (?)')
-  const getTagId = db.prepare('SELECT id FROM tags WHERE name = ?')
-  const insertEventTag = db.prepare('INSERT INTO event_tags (event_id, tag_id) VALUES (?, ?)')
-
   for (const event of events) {
     insertEvent.run(
       event.id,
@@ -231,11 +228,7 @@ function seed() {
       event.type,
     )
 
-    for (const tagName of event.tags) {
-      insertTag.run(tagName)
-      const tag = getTagId.get(tagName) as { id: number }
-      insertEventTag.run(event.id, tag.id)
-    }
+    linkTagsToEvent(event.id, event.tags)
   }
 
   console.log('Inserting relationships...')

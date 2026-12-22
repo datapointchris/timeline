@@ -36,10 +36,10 @@ describe('Events API', () => {
       expect(getResponse.body.tags.map((t: { name: string }) => t.name)).toContain('philosophy')
     })
 
-    it('should link a tag named twice once', async () => {
+    it('should link a tag named twice once, whatever its case and outer whitespace', async () => {
       const response = await request(app)
         .post('/api/events')
-        .send({ id: 'repeated-tag', title: 'Repeated tag', tags: ['history', 'history'] })
+        .send({ id: 'repeated-tag', title: 'Repeated tag', tags: ['history', ' History '] })
 
       expect(response.status).toBe(201)
 

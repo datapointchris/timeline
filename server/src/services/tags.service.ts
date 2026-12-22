@@ -10,15 +10,6 @@ export function getTagById(id: number): Tag | null {
   return db.prepare('SELECT * FROM tags WHERE id = ?').get(id) as Tag | null
 }
 
-export function getTagByName(name: string): Tag | null {
-  return db.prepare('SELECT * FROM tags WHERE name = ?').get(name) as Tag | null
-}
-
-export function createTag(name: string): Tag {
-  const result = db.prepare('INSERT INTO tags (name) VALUES (?)').run(name)
-  return db.prepare('SELECT * FROM tags WHERE id = ?').get(result.lastInsertRowid) as Tag
-}
-
 export function deleteTag(id: number): boolean {
   const result = db.prepare('DELETE FROM tags WHERE id = ?').run(id)
   return result.changes > 0
@@ -37,23 +28,29 @@ export function getTagsForEvent(eventId: string): Tag[] {
     .all(eventId) as Tag[]
 }
 
+// Links the event to each named tag, creates the tags that do not exist, and returns them all.
+// Names are trimmed and lowercased first, so names that differ only in case or outer whitespace
+// are one tag. A tag the event already carries keeps its one link.
+export function linkTagsToEvent(eventId: string, tagNames: string[]): Tag[] {
+  const findTag = db.prepare('SELECT * FROM tags WHERE name = ?')
+  const insertTag = db.prepare('INSERT INTO tags (name) VALUES (?) RETURNING *')
+  const linkTag = db.prepare('INSERT INTO event_tags (event_id, tag_id) VALUES (?, ?) ON CONFLICT DO NOTHING')
+
+  const names = new Set(tagNames.map((name) => name.trim().toLowerCase()))
+  return [...names].map((name) => {
+    const tag = (findTag.get(name) ?? insertTag.get(name)) as Tag
+    linkTag.run(eventId, tag.id)
+    return tag
+  })
+}
+
 export function addTagToEvent(eventId: string, tagName: string): Tag {
   const eventExists = db.prepare('SELECT 1 FROM events WHERE id = ?').get(eventId)
   if (!eventExists) {
     throw new NotFoundError(`Event not found: ${eventId}`)
   }
 
-  let tag = getTagByName(tagName)
-  if (!tag) {
-    tag = createTag(tagName)
-  }
-
-  const existingLink = db.prepare('SELECT 1 FROM event_tags WHERE event_id = ? AND tag_id = ?').get(eventId, tag.id)
-
-  if (!existingLink) {
-    db.prepare('INSERT INTO event_tags (event_id, tag_id) VALUES (?, ?)').run(eventId, tag.id)
-  }
-
+  const [tag] = linkTagsToEvent(eventId, [tagName])
   return tag
 }
 

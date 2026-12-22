@@ -34,7 +34,7 @@ router.post('/events/:eventId/tags', (req: Request, res: Response) => {
   }
 
   try {
-    const tag = addTagToEvent(req.params.eventId, name.trim())
+    const tag = addTagToEvent(req.params.eventId, name)
     res.status(201).json(tag)
   } catch (error) {
     if (error instanceof NotFoundError) {

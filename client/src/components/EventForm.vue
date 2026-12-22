@@ -135,8 +135,8 @@ function loadEventData() {
 }
 
 function addTag() {
-  const tag = tagInput.value.trim().toLowerCase()
-  if (tag && !form.value.tags.includes(tag)) {
+  const tag = tagInput.value
+  if (tag.trim() && !form.value.tags.includes(tag)) {
     form.value.tags.push(tag)
   }
   tagInput.value = ''
