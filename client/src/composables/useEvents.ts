@@ -1,6 +1,7 @@
 import { ref, readonly } from 'vue'
 import type { EventSummary, EventWithRelations, CreateEventInput, UpdateEventInput } from 'shared/types'
 import { api } from '../api/client'
+import { loadEvent } from './useEvent'
 
 const events = ref<EventSummary[]>([])
 const selectedEvent = ref<EventWithRelations | null>(null)
@@ -21,16 +22,7 @@ export function useEvents() {
   }
 
   async function fetchEvent(id: string) {
-    loading.value = true
-    error.value = null
-    try {
-      selectedEvent.value = await api.events.get(id)
-    } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Failed to fetch event'
-      selectedEvent.value = null
-    } finally {
-      loading.value = false
-    }
+    await loadEvent(id, { event: selectedEvent, loading, error })
   }
 
   async function createEvent(data: CreateEventInput) {

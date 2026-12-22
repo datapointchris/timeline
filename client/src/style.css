@@ -180,6 +180,16 @@ button {
   white-space: nowrap;
 }
 
+.tag-clickable {
+  cursor: pointer;
+  border: none;
+  transition: opacity 0.15s ease;
+}
+
+.tag-clickable:hover {
+  opacity: 0.7;
+}
+
 .tag-book {
   background-color: var(--type-book-bg);
   color: var(--type-book);

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import type { TimelineEvent, EventWithRelations } from 'shared/types'
-import { api } from '../api/client'
-import { formatEventDate, formatRelationType } from '../eventLabels'
+import type { TimelineEvent } from 'shared/types'
+import { useEvent } from '../composables/useEvent'
+import { formatEventDate } from '../eventLabels'
+import EventRelationships from './EventRelationships.vue'
+import EventTags from './EventTags.vue'
 
 const props = defineProps<{
   eventId: string
@@ -23,30 +24,7 @@ function handleTitleClick() {
   }
 }
 
-const event = ref<EventWithRelations | null>(null)
-const loading = ref(false)
-const error = ref<string | null>(null)
-
-async function fetchEvent(id: string) {
-  loading.value = true
-  error.value = null
-  try {
-    event.value = await api.events.get(id)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to fetch event'
-    event.value = null
-  } finally {
-    loading.value = false
-  }
-}
-
-watch(
-  () => props.eventId,
-  (id) => {
-    if (id) fetchEvent(id)
-  },
-  { immediate: true },
-)
+const { event, loading, error } = useEvent(() => props.eventId)
 </script>
 
 <template>
@@ -128,17 +106,10 @@ watch(
             </span>
           </div>
 
-          <div
-            v-if="event.tags.length > 0"
-            class="tags-list">
-            <button
-              v-for="tag in event.tags"
-              :key="tag.id"
-              class="tag tag-clickable tag-purple"
-              @click="emit('filterByTag', tag.name)">
-              {{ tag.name }}
-            </button>
-          </div>
+          <EventTags
+            :tags="event.tags"
+            clickable
+            @select="emit('filterByTag', $event)" />
         </div>
 
         <p
@@ -165,51 +136,10 @@ watch(
           View Full Details
         </button>
 
-        <div
-          v-if="event.relationships.length > 0"
-          class="relationships-section">
-          <h3 class="section-title">Relationships</h3>
-          <div class="relationships-list">
-            <button
-              v-for="rel in event.relationships"
-              :key="rel.id"
-              class="relationship-item"
-              @click="emit('navigate', rel.event)">
-              <div class="relationship-main">
-                <span class="relationship-type">{{ formatRelationType(rel.type, false) }}</span>
-                <span class="relationship-target">{{ rel.event.title }}</span>
-              </div>
-              <span
-                v-if="rel.notes"
-                class="relationship-notes">
-                {{ rel.notes }}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <div
-          v-if="event.inverse_relationships.length > 0"
-          class="relationships-section">
-          <h3 class="section-title">Referenced By</h3>
-          <div class="relationships-list">
-            <button
-              v-for="rel in event.inverse_relationships"
-              :key="rel.id"
-              class="relationship-item"
-              @click="emit('navigate', rel.event)">
-              <div class="relationship-main">
-                <span class="relationship-type">{{ formatRelationType(rel.type, true) }}</span>
-                <span class="relationship-target">{{ rel.event.title }}</span>
-              </div>
-              <span
-                v-if="rel.notes"
-                class="relationship-notes">
-                {{ rel.notes }}
-              </span>
-            </button>
-          </div>
-        </div>
+        <EventRelationships
+          :event="event"
+          heading-tag="h3"
+          @navigate="emit('navigate', $event)" />
       </div>
     </div>
   </div>
@@ -271,6 +201,9 @@ watch(
 }
 
 .event-content {
+  --relationship-border: none;
+  --relationship-target-color: currentcolor;
+
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -309,81 +242,5 @@ watch(
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 0.5rem;
-}
-
-.tags-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.relationships-section {
-  border-top: 1px solid var(--color-border);
-  padding-top: 1.5rem;
-}
-
-.section-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin: 0 0 0.75rem;
-}
-
-.relationships-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.relationship-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.375rem;
-  padding: 0.75rem;
-  background-color: var(--color-bg);
-  border: none;
-  border-radius: var(--radius);
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-  text-align: left;
-  width: 100%;
-}
-
-.relationship-item:hover {
-  background-color: var(--color-border);
-}
-
-.relationship-main {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-}
-
-.relationship-type {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-  min-width: 7.5rem;
-}
-
-.relationship-target {
-  font-weight: 500;
-}
-
-.relationship-notes {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-  font-style: italic;
-  padding-left: 8.25rem;
-}
-
-.tag-clickable {
-  cursor: pointer;
-  border: none;
-  transition: opacity 0.15s ease;
-}
-
-.tag-clickable:hover {
-  opacity: 0.7;
 }
 </style>
