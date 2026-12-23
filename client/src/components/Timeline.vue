@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { Timeline } from 'vis-timeline/standalone'
 import { DataSet } from 'vis-data/standalone'
 import type { EventSummary } from 'shared/types'
+import { formatEventDate } from '../eventLabels'
 import 'vis-timeline/styles/vis-timeline-graph2d.css'
 
 const props = defineProps<{
@@ -62,17 +63,11 @@ function eventsToItems(events: readonly EventSummary[]) {
     const start = parseDate(event.date_start, event.is_bce)
     if (!start) continue
 
-    const dateStr =
-      event.date_display ||
-      (event.date_end && event.date_end !== event.date_start
-        ? `${event.date_start}–${event.date_end}${event.is_bce ? ' BCE' : ''}`
-        : `${event.date_start}${event.is_bce ? ' BCE' : ''}`)
-
     const item: TimelineItem = {
       id: event.id,
       content: event.title,
       start,
-      title: `${event.title}\n${dateStr}`,
+      title: `${event.title}\n${formatEventDate(event)}`,
       type: 'box',
     }
 

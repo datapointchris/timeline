@@ -57,16 +57,16 @@ function closeAllDetails() {
   selectedEventIds.value = []
 }
 
+// The server returns every list of events in date order, so an event's place in the list is its
+// place in time.
 function sortChronologically() {
   const allEvents = searchResults.value ?? events.value
+  const position = new Map(allEvents.map((event, index) => [event.id, index]))
   selectedEventIds.value = [...selectedEventIds.value].sort((a, b) => {
-    const eventA = allEvents.find((e) => e.id === a)
-    const eventB = allEvents.find((e) => e.id === b)
-    if (!eventA || !eventB) return 0
-
-    const yearA = parseInt(eventA.date_start || '0') * (eventA.is_bce ? -1 : 1)
-    const yearB = parseInt(eventB.date_start || '0') * (eventB.is_bce ? -1 : 1)
-    return yearA - yearB
+    const positionA = position.get(a)
+    const positionB = position.get(b)
+    if (positionA === undefined || positionB === undefined) return 0
+    return positionA - positionB
   })
 }
 
