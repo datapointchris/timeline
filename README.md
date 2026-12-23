@@ -169,9 +169,10 @@ and answers 503 on `/api/ready`.
 
 Every push to `main` runs the checks, then publishes `ghcr.io/datapointchris/timeline` tagged
 `latest`, `sha-<7>` and `sha-<12>`, each the commit's first characters. The image is public.
-`docker-compose.yml` is the production deployment, with the image named by repository alone. No
-local command reads it, and production never runs it as committed. It sends traces to the host's
-collector at `host.docker.internal:4318`, which `extra_hosts` maps to the Docker bridge.
+`docker-compose.yml` is the production deployment, with the image named by repository alone. No task
+or npm script starts it, and production never runs it as committed. The `docker-compose-config`
+pre-commit hook checks that it parses. The deployment sends traces to the host's collector at
+`host.docker.internal:4318`, which `extra_hosts` maps to the Docker bridge.
 
 The same run publishes the deploy directory, `ghcr.io/datapointchris/timeline/deploy:sha-<12>`. It
 holds one file, `docker-compose.yml`, with the image line naming the image that run pushed by digest.
