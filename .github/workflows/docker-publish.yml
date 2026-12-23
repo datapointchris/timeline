@@ -7,8 +7,8 @@ name: Test, then publish the Docker image
 # by this file's path. Renaming the file stops every deploy until the receiver
 # names the new one.
 #
-# Pull requests are validated by validate.yml on its own trigger, so this
-# workflow runs only where there is an image to publish.
+# Pull requests are validated by validate.yml on its own trigger. A
+# pull_request trigger here would run that validation twice on every PR.
 
 on:
   push:
@@ -21,8 +21,6 @@ env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
-  # The repo's generated baseline: lint, format, typecheck and build for the
-  # client, server and shared packages, and the server's tests.
   validate:
     uses: ./.github/workflows/validate.yml
     permissions:
