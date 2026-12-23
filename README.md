@@ -152,7 +152,9 @@ In production, the host directory mounted at `/app/data` has to be owned by 1003
 
 The `.env` is required because `docker-compose.local.yml` reads the container's settings from it. The
 image sets `TIMELINE_MIGRATIONS_DIR` itself, to the directory where the Dockerfile copies the
-migrations. `.env.example` documents every variable the server reads.
+migrations. `.env.example` holds the container's settings, each under a comment that describes it. The
+server refuses to start while the retired `DATABASE_PATH` names a different path from
+`TIMELINE_DATABASE_PATH`.
 
 With `NODE_ENV=production` the server also serves the built app. The `/api` routes come first, so an
 API path always wins over a static file. Any other path returns `index.html`, and the client router
