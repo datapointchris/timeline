@@ -53,14 +53,14 @@ RUN apk upgrade --no-cache \
 #  - shared/ is intentionally absent: every server import from 'shared' is
 #    `import type` which TypeScript erases at emit, so the runtime bundle has
 #    zero references to the shared package.
-#  - migrations live at /app/migrations, the TIMELINE_MIGRATIONS_DIR value that
-#    .env.example sets for the container's env file. The server's own default,
-#    two levels above server/dist, would look in /app/server/migrations.
+#  - migrations live where TIMELINE_MIGRATIONS_DIR says, so the server finds
+#    them with no env file. Its own default is the path in a source checkout.
 #  - client-dist is at /app/client-dist to match the default TIMELINE_STATIC_DIR in
 #    server/src/index.ts.
+ENV TIMELINE_MIGRATIONS_DIR=/app/migrations
 COPY --from=server-dependencies /app/node_modules ./node_modules
 COPY --from=builder /app/server/dist ./server/dist
-COPY --from=builder /app/server/migrations ./migrations
+COPY --from=builder /app/server/migrations ${TIMELINE_MIGRATIONS_DIR}
 COPY --from=builder /app/server/package.json ./server/package.json
 COPY --from=builder /app/client/dist ./client-dist
 COPY --from=builder /app/package.json ./package.json

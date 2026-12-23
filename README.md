@@ -138,7 +138,7 @@ stays as drizzle-kit wrote it.
 ## The container — the production image, run from this checkout before it ships
 
 ```bash
-cp .env.example .env      # the container's paths; container:start refuses to run without it
+cp .env.example .env      # the container's settings; container:start refuses to run without it
 task container:start      # build the image from this checkout, run it on :3000, wait until healthy
 curl localhost:3000/api/ready
 task container:stop
@@ -150,10 +150,9 @@ uid 10035. The local run passes your own uid instead, so the server can write th
 In production, the host directory mounted at `/app/data` has to be owned by 10035. It takes port 3000, so stop
 `npm run dev` first. Its logs are `docker compose -f docker-compose.local.yml logs -f`.
 
-The `.env` is required because the image lays files out differently from a checkout. Its migrations
-sit at `/app/migrations`, and the server's default looks in `/app/server/migrations`.
-`TIMELINE_MIGRATIONS_DIR` in `.env.example` points it at the right one. `.env.example` documents every
-variable the server reads.
+The `.env` is required because `docker-compose.local.yml` reads the container's settings from it. The
+image sets `TIMELINE_MIGRATIONS_DIR` itself, to the directory where the Dockerfile copies the
+migrations. `.env.example` documents every variable the server reads.
 
 With `NODE_ENV=production` the server also serves the built app. The `/api` routes come first, so an
 API path always wins over a static file. Any other path returns `index.html`, and the client router
