@@ -68,7 +68,7 @@ export interface RelationshipWithEvent extends Relationship {
 }
 
 // A relationship read from its target. The server has already replaced the stored type with its
-// inverse, so type is ready to print.
+// inverse, so nothing that reads type inverts it again.
 export interface InverseRelationshipWithEvent extends Omit<RelationshipWithEvent, 'type'> {
   type: InverseRelationshipType
 }
