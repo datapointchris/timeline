@@ -1,4 +1,4 @@
-# forge-toolchain: 68
+# forge-toolchain: 71
 fail_fast: true
 default_stages: [pre-commit]
 repos:
@@ -272,7 +272,9 @@ repos:
 
       - id: vue-prettier-client
         name: prettier (vue)-client
-        entry: bash -c 'cd client && npx prettier --write .'
+        # --no-install: npx otherwise downloads the newest prettier wherever the
+        # component's lock holds none.
+        entry: bash -c 'cd client && npx --no-install prettier --write .'
         language: system
         pass_filenames: false
         files: '^client/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
@@ -300,7 +302,9 @@ repos:
 
       - id: vue-prettier-server
         name: prettier (vue)-server
-        entry: bash -c 'cd server && npx prettier --write .'
+        # --no-install: npx otherwise downloads the newest prettier wherever the
+        # component's lock holds none.
+        entry: bash -c 'cd server && npx --no-install prettier --write .'
         language: system
         pass_filenames: false
         files: '^server/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
@@ -328,7 +332,9 @@ repos:
 
       - id: vue-prettier-shared
         name: prettier (vue)-shared
-        entry: bash -c 'cd shared && npx prettier --write .'
+        # --no-install: npx otherwise downloads the newest prettier wherever the
+        # component's lock holds none.
+        entry: bash -c 'cd shared && npx --no-install prettier --write .'
         language: system
         pass_filenames: false
         files: '^shared/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
