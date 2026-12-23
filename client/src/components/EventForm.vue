@@ -529,7 +529,7 @@ onMounted(() => {
             class="relationship-item"
             :class="{ 'marked-for-deletion': relationshipsToDelete.includes(rel.id) }">
             <div class="relationship-info">
-              <span class="relationship-type">{{ formatRelationType(rel.type, false) }}</span>
+              <span class="relationship-type">{{ formatRelationType(rel.type) }}</span>
               <span class="relationship-target">{{ rel.event.title }}</span>
               <span
                 v-if="rel.notes"
@@ -564,7 +564,7 @@ onMounted(() => {
             :key="index"
             class="relationship-item pending">
             <div class="relationship-info">
-              <span class="relationship-type">{{ formatRelationType(rel.type, false) }}</span>
+              <span class="relationship-type">{{ formatRelationType(rel.type) }}</span>
               <span class="relationship-target">{{ rel.target_id }}</span>
               <span
                 v-if="rel.notes"

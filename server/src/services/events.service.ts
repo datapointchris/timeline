@@ -6,12 +6,15 @@ import type {
   Media,
   Relationship,
   EventWithRelations,
+  RelationshipType,
   RelationshipWithEvent,
+  InverseRelationshipType,
+  InverseRelationshipWithEvent,
   CreateEventInput,
   UpdateEventInput,
 } from 'shared'
 
-const INVERSES: Record<string, string> = {
+const INVERSES: Record<RelationshipType, InverseRelationshipType> = {
   influenced_by: 'influenced',
   caused: 'caused_by',
   contemporary_with: 'contemporary_with',
@@ -156,11 +159,11 @@ export function getEventById(id: string): EventWithRelations | null {
     }),
   }))
 
-  const inverse_relationships: RelationshipWithEvent[] = incomingRels.map((r) => ({
+  const inverse_relationships: InverseRelationshipWithEvent[] = incomingRels.map((r) => ({
     id: r.id,
     source_id: r.source_id,
     target_id: r.target_id,
-    type: INVERSES[r.type] as RelationshipWithEvent['type'],
+    type: INVERSES[r.type],
     notes: r.notes,
     created_at: r.created_at,
     event: toTimelineEvent({

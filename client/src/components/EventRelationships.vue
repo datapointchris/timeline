@@ -14,8 +14,8 @@ const emit = defineEmits<{
 
 const sections = computed(() =>
   [
-    { title: 'Relationships', inverse: false, relationships: props.event.relationships },
-    { title: 'Referenced By', inverse: true, relationships: props.event.inverse_relationships },
+    { title: 'Relationships', relationships: props.event.relationships },
+    { title: 'Referenced By', relationships: props.event.inverse_relationships },
   ].filter((section) => section.relationships.length > 0),
 )
 </script>
@@ -37,7 +37,7 @@ const sections = computed(() =>
         class="relationship-item"
         @click="emit('navigate', rel.event)">
         <div class="relationship-main">
-          <span class="relationship-type">{{ formatRelationType(rel.type, section.inverse) }}</span>
+          <span class="relationship-type">{{ formatRelationType(rel.type) }}</span>
           <span class="relationship-target">{{ rel.event.title }}</span>
         </div>
         <span

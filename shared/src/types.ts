@@ -4,6 +4,8 @@ export type EventType = 'book' | 'person' | 'event' | 'movement' | 'idea' | 'art
 
 export type RelationshipType = 'influenced_by' | 'caused' | 'contemporary_with' | 'preceded' | 'part_of' | 'related' | 'response_to'
 
+export type InverseRelationshipType = 'influenced' | 'caused_by' | 'contemporary_with' | 'followed' | 'contains' | 'related' | 'prompted'
+
 export type MediaType = 'image' | 'link' | 'video_url'
 
 // An event as the list and search endpoints return it. The rich-text details are left out, because
@@ -58,21 +60,17 @@ export interface EventWithRelations extends TimelineEvent {
   tags: Tag[]
   media: Media[]
   relationships: RelationshipWithEvent[]
-  inverse_relationships: RelationshipWithEvent[]
+  inverse_relationships: InverseRelationshipWithEvent[]
 }
 
 export interface RelationshipWithEvent extends Relationship {
   event: TimelineEvent
 }
 
-export const RELATIONSHIP_INVERSES: Record<RelationshipType, string> = {
-  influenced_by: 'influenced',
-  caused: 'caused_by',
-  contemporary_with: 'contemporary_with',
-  preceded: 'followed',
-  part_of: 'contains',
-  related: 'related',
-  response_to: 'prompted',
+// A relationship read from its target. The server has already replaced the stored type with its
+// inverse, so type is ready to print.
+export interface InverseRelationshipWithEvent extends Omit<RelationshipWithEvent, 'type'> {
+  type: InverseRelationshipType
 }
 
 export interface CreateEventInput {

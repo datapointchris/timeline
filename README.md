@@ -77,8 +77,9 @@ Deleting an event deletes its relationships, its tag links and its media. SQLite
 foreign keys on every connection.
 
 The event types, date precisions and relationship types are fixed vocabularies.
-`server/src/db/schema.ts` declares each one. `shared/src/types.ts` carries the same lists, plus each
-relationship type's inverse.
+`server/src/db/schema.ts` declares each one. `shared/src/types.ts` carries the same lists, plus the
+inverse relationship types. `server/src/services/events.service.ts` maps each relationship type to
+its inverse.
 
 The home page draws the events on a zoomable timeline, or as a list. Selecting an event opens its
 details beside any already open, so several read side by side.

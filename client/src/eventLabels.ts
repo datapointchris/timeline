@@ -1,5 +1,4 @@
-import type { EventSummary } from 'shared/types'
-import { RELATIONSHIP_INVERSES } from 'shared/types'
+import type { EventSummary, InverseRelationshipType, RelationshipType } from 'shared/types'
 
 /**
  * The date line shown for an event: its free-text date_display when set, otherwise its start
@@ -17,13 +16,9 @@ export function formatEventDate(event: EventSummary): string {
 }
 
 /**
- * The label for a relationship type. An outgoing relationship reads as its type with spaces;
- * an incoming one (`inverse`) reads as the inverse label, so "influenced_by" seen from its
- * target reads "influenced".
+ * The label for a relationship type: the type with spaces. An incoming relationship arrives from
+ * the API with its inverse type, so both directions print the same way.
  */
-export function formatRelationType(type: string, inverse: boolean): string {
-  if (inverse) {
-    return RELATIONSHIP_INVERSES[type as keyof typeof RELATIONSHIP_INVERSES] || type
-  }
+export function formatRelationType(type: RelationshipType | InverseRelationshipType): string {
   return type.replace(/_/g, ' ')
 }
