@@ -54,8 +54,8 @@ tasks:
 
   db:generate:
     desc: Generate a drizzle migration from the current schema
-    # Never `drizzle-kit push`: it skips the __drizzle_migrations ledger, so the
-    # next deploy re-applies every migration and fails.
+    # Never `drizzle-kit push`: it skips the __drizzle_migrations ledger, so a
+    # generated migration that makes the same change fails the server's start.
     dir: server
     cmds:
       - npm run db:generate

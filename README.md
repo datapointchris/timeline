@@ -121,8 +121,8 @@ npm --prefix server run db:generate   # write the next SQL migration under serve
 Commit the generated SQL with the schema change. The next server start applies it, and records it in
 the `__drizzle_migrations` table.
 
-Never run `drizzle-kit push`. It changes the database without writing that ledger, so the next start
-applies every migration again and fails.
+Never run `drizzle-kit push`. It changes the database without writing that ledger. When a generated
+migration later makes the same change, the server start that applies it fails.
 
 A migration is never edited once it is on `main`. A database that already applied a migration never
 runs a later version of the same file. A fix goes in a migration of its own.
