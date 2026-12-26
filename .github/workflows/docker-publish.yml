@@ -15,6 +15,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The default for every job. A job that needs more declares it.
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   # The deploy directory is <IMAGE>/deploy, a package of its own beside the image.
@@ -31,32 +35,27 @@ jobs:
   # sha-<7> and latest. A version already published is never built again, so
   # one version names one image, and a re-run renders the deploy directory the
   # first run pushed.
-  image:
-    name: Build & push image
+  image-version:
+    name: Find whether this version is already pushed
     needs: [validate]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      packages: write
+      packages: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.published.outputs.build }}
     steps:
-      - uses: actions/checkout@v7
-
       - name: Name the release by its commit
         id: version
         run: echo "version=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-        with:
-          cache-binary: false # a job that publishes restores no cache
-
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      # The token reaches docker on stdin, never on its command line.
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
 
       # Only "not found" builds. Any other error fails the step, so a transient
       # one never pushes a published version under a new digest.
@@ -75,36 +74,55 @@ jobs:
             exit 1
           fi
 
-      - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
-        if: steps.published.outputs.build == 'true'
-        id: meta
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=raw,value=${{ steps.version.outputs.version }}
-            type=sha,prefix=sha-
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+  # A job's with: cannot read the workflow's env, so the image is named again.
+  image-build:
+    name: Build and push the image
+    needs: [image-version]
+    if: needs.image-version.outputs.build == 'true'
+    uses: datapointchris/reusable-workflows/.github/workflows/image-build.yml@v1
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image: ghcr.io/${{ github.repository }}
+      tags: |
+        type=raw,value=${{ needs.image-version.outputs.version }}
+        type=sha,prefix=sha-
+        type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      push: true
+      runs-on: '"ubuntu-26.04"'
 
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        if: steps.published.outputs.build == 'true'
-        id: build
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+  # The deploy receiver waits for a job of this name to succeed, so the name
+  # stays as it is. It succeeds once the version names an image, whether this
+  # run built it or an earlier one did.
+  image:
+    name: Build & push image
+    needs: [image-version, image-build]
+    if: ${{ !cancelled() && needs.image-version.result == 'success' && (needs.image-build.result == 'success' || needs.image-build.result == 'skipped') }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ needs.image-version.outputs.version }}
+    steps:
+      - name: Log in to ghcr.io
+        if: needs.image-build.result == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
 
       # The deploy directory reads the digest from the tag, so the tag has to
-      # name what this job built.
+      # name what image-build built.
       - name: Check that the version names this build
-        if: steps.published.outputs.build == 'true'
+        if: needs.image-build.result == 'success'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-          BUILT: ${{ steps.build.outputs.digest }}
+          VERSION: ${{ needs.image-version.outputs.version }}
+          BUILT: ${{ needs.image-build.outputs.digest }}
         run: |
           tagged=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
           if [ "$tagged" != "$BUILT" ]; then
-            echo "::error::$IMAGE:$VERSION is $tagged, not the $BUILT this job built"
+            echo "::error::$IMAGE:$VERSION is $tagged, not the $BUILT image-build built"
             exit 1
           fi
           echo "Pushed \`$IMAGE:$VERSION\` as \`$IMAGE@$BUILT\`" >> "$GITHUB_STEP_SUMMARY"
