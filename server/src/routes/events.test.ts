@@ -120,18 +120,28 @@ describe('Events API', () => {
   })
 
   describe('GET /api/events/:id', () => {
-    it('should return event with relationships', async () => {
-      await request(app).post('/api/events').send({
-        id: 'main-event',
-        title: 'Main Event',
-        details: '<p>Test content</p>',
-      })
+    it('should return every field the event was created with, and its empty relations', async () => {
+      const fields = {
+        title: 'Peloponnesian War',
+        summary: 'Athens against Sparta',
+        details: '<p>Thucydides wrote its history.</p>',
+        date_start: '431',
+        date_end: '404',
+        date_precision: 'year',
+        date_display: '431–404 BCE',
+        is_bce: true,
+        type: 'event',
+      }
+      await request(app)
+        .post('/api/events')
+        .send({ id: 'main-event', ...fields, tags: ['war'] })
 
       const response = await request(app).get('/api/events/main-event')
 
       expect(response.status).toBe(200)
-      expect(response.body.id).toBe('main-event')
-      expect(response.body.tags).toEqual([])
+      expect(response.body).toMatchObject({ id: 'main-event', ...fields })
+      expect(response.body.tags.map((t: { name: string }) => t.name)).toEqual(['war'])
+      expect(response.body.media).toEqual([])
       expect(response.body.relationships).toEqual([])
       expect(response.body.inverse_relationships).toEqual([])
     })
