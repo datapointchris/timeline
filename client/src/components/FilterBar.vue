@@ -2,6 +2,7 @@
 import { ref, watch, onMounted } from 'vue'
 import { api } from '../api/client'
 import { useDebounce } from '../composables/useDebounce'
+import { EVENT_TYPES } from 'shared/types'
 import type { Tag, EventType } from 'shared/types'
 
 const props = defineProps<{
@@ -32,8 +33,6 @@ watch(
     selectedTag.value = newTag || ''
   },
 )
-
-const eventTypes: EventType[] = ['book', 'person', 'event', 'movement', 'idea', 'artwork', 'invention', 'other']
 
 async function loadTags() {
   try {
@@ -108,7 +107,7 @@ onMounted(() => {
         class="filter-select">
         <option value="">All types</option>
         <option
-          v-for="t in eventTypes"
+          v-for="t in EVENT_TYPES"
           :key="t"
           :value="t">
           {{ t }}

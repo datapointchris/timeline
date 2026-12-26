@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { api } from '../api/client'
 import { useDebounce } from '../composables/useDebounce'
+import { RELATIONSHIP_TYPES } from 'shared/types'
 import type { EventSummary, RelationshipType, CreateRelationshipInput } from 'shared/types'
 
 const props = defineProps<{
@@ -22,31 +23,18 @@ const notes = ref('')
 const searching = ref(false)
 const error = ref<string | null>(null)
 
-const relationshipTypes: { value: RelationshipType; label: string; description: string }[] = [
-  {
-    value: 'influenced_by',
-    label: 'Influenced by',
-    description: 'This event was influenced by the target',
-  },
-  { value: 'caused', label: 'Caused', description: 'This event caused the target event' },
-  {
-    value: 'contemporary_with',
-    label: 'Contemporary with',
-    description: 'These events occurred in the same era',
-  },
-  { value: 'preceded', label: 'Preceded', description: 'This event came before the target' },
-  {
-    value: 'part_of',
-    label: 'Part of',
-    description: 'This event belongs to a larger series/movement',
-  },
-  { value: 'related', label: 'Related to', description: 'General connection' },
-  {
-    value: 'response_to',
-    label: 'Response to',
-    description: 'This event was created in reaction to the target',
-  },
-]
+// Keyed by every relationship type, so the compiler refuses a type that has no text here.
+const relationshipText: Record<RelationshipType, { label: string; description: string }> = {
+  influenced_by: { label: 'Influenced by', description: 'This event was influenced by the target' },
+  caused: { label: 'Caused', description: 'This event caused the target event' },
+  contemporary_with: { label: 'Contemporary with', description: 'These events occurred in the same era' },
+  preceded: { label: 'Preceded', description: 'This event came before the target' },
+  part_of: { label: 'Part of', description: 'This event belongs to a larger series/movement' },
+  related: { label: 'Related to', description: 'General connection' },
+  response_to: { label: 'Response to', description: 'This event was created in reaction to the target' },
+}
+
+const relationshipTypes = RELATIONSHIP_TYPES.map((value) => ({ value, ...relationshipText[value] }))
 
 const filteredResults = computed(() => {
   return searchResults.value.filter((e) => e.id !== props.sourceEventId && !props.existingTargetIds.includes(e.id))

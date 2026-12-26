@@ -1,8 +1,14 @@
-export type DatePrecision = 'exact' | 'year' | 'decade' | 'century' | 'approximate' | 'uncertain'
+// Each vocabulary is declared once as a list, in the order the client offers it, and its type is
+// read from that list. The client imports the lists as values. The server imports only types from
+// here, because its runtime image carries no copy of this package.
+export const DATE_PRECISIONS = ['exact', 'year', 'decade', 'century', 'approximate', 'uncertain'] as const
+export type DatePrecision = (typeof DATE_PRECISIONS)[number]
 
-export type EventType = 'book' | 'person' | 'event' | 'movement' | 'idea' | 'artwork' | 'invention' | 'other'
+export const EVENT_TYPES = ['book', 'person', 'event', 'movement', 'idea', 'artwork', 'invention', 'other'] as const
+export type EventType = (typeof EVENT_TYPES)[number]
 
-export type RelationshipType = 'influenced_by' | 'caused' | 'contemporary_with' | 'preceded' | 'part_of' | 'related' | 'response_to'
+export const RELATIONSHIP_TYPES = ['influenced_by', 'caused', 'contemporary_with', 'preceded', 'part_of', 'related', 'response_to'] as const
+export type RelationshipType = (typeof RELATIONSHIP_TYPES)[number]
 
 export type InverseRelationshipType = 'influenced' | 'caused_by' | 'contemporary_with' | 'followed' | 'contains' | 'related' | 'prompted'
 

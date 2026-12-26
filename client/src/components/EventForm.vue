@@ -8,6 +8,7 @@ import { useEvents } from '../composables/useEvents'
 import { api } from '../api/client'
 import { formatRelationType } from '../eventLabels'
 import RelationshipPicker from './RelationshipPicker.vue'
+import { DATE_PRECISIONS, EVENT_TYPES } from 'shared/types'
 import type {
   CreateEventInput,
   UpdateEventInput,
@@ -63,9 +64,6 @@ const form = ref<{
   type: '',
   tags: [],
 })
-
-const eventTypes: EventType[] = ['book', 'person', 'event', 'movement', 'idea', 'artwork', 'invention', 'other']
-const precisionTypes: DatePrecision[] = ['exact', 'year', 'decade', 'century', 'approximate', 'uncertain']
 
 const editor = useEditor({
   extensions: [
@@ -330,7 +328,7 @@ onMounted(() => {
             class="form-input">
             <option value="">Select type...</option>
             <option
-              v-for="t in eventTypes"
+              v-for="t in EVENT_TYPES"
               :key="t"
               :value="t">
               {{ t }}
@@ -445,7 +443,7 @@ onMounted(() => {
             class="form-input">
             <option value="">Select...</option>
             <option
-              v-for="p in precisionTypes"
+              v-for="p in DATE_PRECISIONS"
               :key="p"
               :value="p">
               {{ p }}
