@@ -75,7 +75,8 @@ deploy directory `timeline/deploy:sha-<12>`, whose `docker-compose.yml` names th
 The production host pulls that directory and runs its compose file, never the repo's own.
 
 - **`docker-compose.yml` keeps exactly one `image:` line, with no tag.**
-  `release/push-deploy-directory` writes the pushed digest into it and refuses any other count.
+  reusable-workflows' `webapp-deploy.yml` writes the pushed digest into it. The render fails where
+  no line or two lines read `ghcr.io/datapointchris/timeline`, or another line names no tag.
 - **The Node major in `.nvmrc` and both `Dockerfile` `FROM` lines change together.** Those files
   hold the version.
 - **SQLite snapshots must use `sqlite3 .backup`**, never a raw `cp`, because the database runs in

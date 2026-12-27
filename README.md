@@ -178,8 +178,8 @@ The same run publishes the deploy directory, `ghcr.io/datapointchris/timeline/de
 holds one file, `docker-compose.yml`, with the image line naming the image that run pushed by digest.
 The production host pulls that version and runs its compose file, so what is running is always one
 named release, and a rollback deploys an earlier `sha-<12>`.
-`release/push-deploy-directory` renders and pushes it with ORAS, then pulls it back and compares it
-byte for byte. A published version is never replaced. A re-run finds the image and the directory
+reusable-workflows' `webapp-deploy.yml` renders and pushes it with ORAS, then pulls it back and
+compares it byte for byte. A published version is never replaced. A re-run finds the image and the directory
 already published, builds nothing, and fails if the directory it renders differs from the one
 published.
 
