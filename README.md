@@ -187,6 +187,38 @@ published.
 oras pull ghcr.io/datapointchris/timeline/deploy:sha-<12>
 ```
 
+### A release publishes signed manifests for k3s
+
+`.github/workflows/release.yml` runs on the same push as `docker-publish.yml`. Where the commits
+since the last version call for one, go-semantic-release cuts `v<semver>`, and the line starts at
+`v1.0.0`. A `ci:` or `chore:` push cuts none. The release then pushes `deploy/` as
+`ghcr.io/datapointchris/timeline/manifests:<semver>`, with the image pinned by digest, for a Flux
+OCIRepository on k3s to follow by semver range.
+
+- **The release builds its own image, `timeline:<semver>`.** `docker-publish.yml` pushes
+  `timeline:sha-<12>` on the same push. So neither workflow moves a tag that the other pinned by
+  digest.
+- **`release/pin-manifests`** copies `deploy/`, names the image `timeline` by its digest with
+  `kustomize edit set image`, and labels every object with the version. It builds each path, so a
+  path that will not build fails the release. It refuses the committed zero digest.
+- **The artifact goes up as `unsigned-<semver>`, is signed, and only then is tagged `<semver>`.** A
+  deployment following the range never sees a version before its signature exists.
+- **The image and the manifests are signed keylessly with `cosign sign`.** The certificate names
+  `release.yml` on `refs/heads/main`, so a verifier admits only this workflow's releases on main.
+- **`release/install-tools`** downloads flux, kustomize and cosign for the runner's architecture,
+  each checked against a pinned SHA-256. flux follows the version the cluster runs.
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/datapointchris/timeline/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/datapointchris/timeline/manifests:<semver>
+```
+
+`deploy/app/` holds the server's Deployment, Service and volume claim. They repeat the image's uid,
+port, routes and data mount, so a change to one of those edits them too. The cluster declares the
+namespace, the route and the account that applies them, so none of those is here.
+
 ## Tracing — off until `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector
 
 ```bash

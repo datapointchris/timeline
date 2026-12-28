@@ -18,6 +18,10 @@ data
 .gitignore
 .github
 
+# The release's scripts run on the CI runner, never in the image, and its manifests go to k3s.
+release/
+deploy/
+
 # Editor / IDE
 .vscode
 .idea

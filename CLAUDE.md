@@ -79,5 +79,9 @@ The production host pulls that directory and runs its compose file, never the re
   no line or two lines read `ghcr.io/datapointchris/timeline`, or another line names no tag.
 - **The Node major in `.nvmrc` and both `Dockerfile` `FROM` lines change together.** Those files
   hold the version.
+- **`deploy/app/` holds the manifests that `release.yml` publishes** as
+  `timeline/manifests:<semver>`, signed, for k3s. Nothing applies them yet. They repeat the image's
+  uid, port, routes and data mount, so a change to one of those edits them too. README § "A release
+  publishes signed manifests for k3s" has the release.
 - **SQLite snapshots must use `sqlite3 .backup`**, never a raw `cp`, because the database runs in
   WAL mode and a copy can tear a page.

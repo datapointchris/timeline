@@ -1,0 +1,241 @@
+name: Release
+
+# Each push to main whose commits call for a version cuts v<semver>, and
+# publishes the image as timeline:<semver> and deploy/ as
+# timeline/manifests:<semver> on ghcr.io, for a Flux OCIRepository to follow by
+# semver range. The image and the manifests are signed keylessly, under a
+# certificate naming this file on main.
+#
+# docker-publish.yml still deploys the host from timeline:sha-<12> on every
+# push. This workflow's image carries the version alone, so neither workflow
+# moves a tag the other pinned by digest.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The default for every job. contents: write is granted only on the job that
+# cuts the version, because validate runs the most third-party code.
+permissions:
+  contents: read
+
+# Two pushes to main inside one run's window would otherwise race to cut the
+# same version. Never cancel-in-progress: a canceled release can leave a tag
+# with no manifests.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # Called rather than keyed off `workflow_run`, which names a workflow rather
+  # than a commit, so a release could be cut from a tree that is not the one
+  # that passed.
+  validate:
+    uses: ./.github/workflows/validate.yml
+    permissions:
+      id-token: write
+      actions: write
+      contents: read
+
+  # The app's version stream, a vX.Y.Z tag on the repository's root. Its first
+  # run cuts 1.0.0. Where the commits since the last version call for none, it
+  # cuts nothing.
+  release:
+    needs: validate
+    uses: datapointchris/reusable-workflows/.github/workflows/go-semantic-release.yml@v1
+    permissions:
+      contents: write
+
+  # The version this commit carries. release names it on the run that cuts it.
+  # A re-run, or a dispatch, on a released commit finds no change since its tag,
+  # so release names none. The v* tag on the commit names it then, and the
+  # manifests are published under the same version again. Neither names one on
+  # a push that cut no version.
+  app-version:
+    name: Read the app version on this commit
+    needs: release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Take the version release cut, or the v* tag already on this commit
+        id: version
+        env:
+          CUT: ${{ needs.release.outputs.version }}
+        run: |
+          if [ -n "$CUT" ]; then
+            echo "version=$CUT" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # An annotated tag lists its commit on a ^{} line.
+          tag=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' |
+            awk -v sha="$GITHUB_SHA" '$1 == sha { sub("^refs/tags/", "", $2); sub(/\^\{\}$/, "", $2); print $2 }' |
+            awk '/^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/' |
+            sort -V | tail -n 1)
+          [ -n "$tag" ] || exit 0
+          echo "::notice::${tag} is already on ${GITHUB_SHA}, so this run publishes that version again"
+          echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+
+  # A version already published is never built again, so one version names one
+  # image, and a re-run pins the digest the first run did. Only "not found"
+  # builds, so a registry error never pushes a published version anew.
+  published:
+    name: Find this version's image if it is already published
+    needs: app-version
+    if: needs.app-version.outputs.version != ''
+    runs-on: ubuntu-26.04
+    # A stalled registry fails here rather than at Actions' six-hour default.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      VERSION: ${{ needs.app-version.outputs.version }}
+    outputs:
+      digest: ${{ steps.published.outputs.digest }}
+    steps:
+      # The token reaches docker on stdin, never on its command line.
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+
+      - name: Find this version's image if it is already published
+        id: published
+        run: |
+          if manifest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' 2>"$RUNNER_TEMP/inspect.err"); then
+            digest=$(jq -er .digest <<<"$manifest")
+            echo "::notice::$IMAGE:$VERSION is already published as $digest, so this run builds nothing"
+            echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          elif grep -q ': not found$' "$RUNNER_TEMP/inspect.err"; then
+            echo "digest=" >>"$GITHUB_OUTPUT"
+          else
+            cat "$RUNNER_TEMP/inspect.err" >&2
+            exit 1
+          fi
+
+  # A job's with: cannot read the workflow's env, so the image is named again.
+  image:
+    name: Build and push the image
+    needs: [app-version, published]
+    if: needs.published.outputs.digest == ''
+    uses: datapointchris/reusable-workflows/.github/workflows/image-build.yml@v1
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image: ghcr.io/${{ github.repository }}
+      tags: type=raw,value=${{ needs.app-version.outputs.version }}
+      push: true
+      runs-on: '"ubuntu-26.04"'
+
+  # deploy/ with the image pinned by digest, pushed as
+  # timeline/manifests:<version> for a Flux OCIRepository to follow by semver
+  # range. A push that cuts no version publishes no manifests.
+  manifests:
+    name: Publish the manifests for k3s
+    needs: [app-version, published, image]
+    # The image call is skipped where this version was already published.
+    if: ${{ !cancelled() && needs.app-version.outputs.version != '' && needs.published.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.image.result) }}
+    runs-on: ubuntu-26.04
+    # A stalled download fails the job here rather than at Actions' six-hour default.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      # The OIDC token cosign trades for a signing certificate naming this workflow.
+      id-token: write
+    # A named bash runs with pipefail.
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      MANIFESTS: ghcr.io/${{ github.repository }}/manifests
+      VERSION: ${{ needs.app-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # imagetools, flux and cosign push with Docker's config. The token
+      # reaches docker on stdin, never on its command line.
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+
+      - name: Install flux, kustomize and cosign
+        run: |
+          release/install-tools "$RUNNER_TEMP/bin" flux kustomize cosign
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      # Where this run built the image, its tag has to name what the call built.
+      # A re-run reads the digest the first run published.
+      - name: Name the image by its digest
+        id: image
+        env:
+          BUILT: ${{ needs.image.outputs.digest }}
+          PUBLISHED: ${{ needs.published.outputs.digest }}
+        run: |
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ $digest == sha256:* ]] || { echo "no digest for $IMAGE:$VERSION: '$digest'" >&2; exit 1; }
+          expected=${BUILT:-$PUBLISHED}
+          if [ "$digest" != "$expected" ]; then
+            echo "$IMAGE:$VERSION is $digest, not the $expected this run pinned" >&2
+            exit 1
+          fi
+          echo "ref=$IMAGE@$digest" >>"$GITHUB_OUTPUT"
+          echo "Image \`$IMAGE@$digest\`, tagged \`$VERSION\`" >>"$GITHUB_STEP_SUMMARY"
+
+      # Pushed as manifests:unsigned-<version>, a tag that is no semver
+      # version. A deployment following a version range therefore cannot see
+      # the artifact before its signature exists. --reproducible makes a re-run
+      # send the same bytes for the same digest. The source and revision travel
+      # in the artifact, and Flux reports them beside what it applied.
+      - name: Push the manifests
+        id: manifests
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          work=$RUNNER_TEMP/manifests
+          release/pin-manifests --image "$IMAGE_REF" --version "$VERSION" --out "$work"
+          pushed=$(flux push artifact "oci://$MANIFESTS:unsigned-$VERSION" --path="$work" \
+            --source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --revision="$VERSION@sha1:$GITHUB_SHA" \
+            --reproducible --output=json | jq -er .digest)
+          [[ $pushed == sha256:* ]] || { echo "flux push named no digest: '$pushed'" >&2; exit 1; }
+          echo "ref=$MANIFESTS@$pushed" >>"$GITHUB_OUTPUT"
+          echo "Manifests \`$MANIFESTS:unsigned-$VERSION\` as \`$MANIFESTS@$pushed\`" >>"$GITHUB_STEP_SUMMARY"
+
+      # Keyless, so the signing certificate names this workflow on this ref and
+      # no key exists to keep. The verify proves the refs the summary prints are
+      # the ones a consumer can check. A re-run signs again, and either
+      # signature verifies.
+      - name: Sign the image and the manifests
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          MANIFESTS_REF: ${{ steps.manifests.outputs.ref }}
+        run: |
+          cosign sign --yes "$IMAGE_REF"
+          cosign sign --yes "$MANIFESTS_REF"
+          cosign verify --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$IMAGE_REF" "$MANIFESTS_REF" >/dev/null
+          echo "Signed by \`$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF\`" >>"$GITHUB_STEP_SUMMARY"
+
+      # A signature belongs to the digest, so the version tag added here points
+      # at an artifact that already verifies. A deployment following the range
+      # sees the version only once it can apply it.
+      - name: Tag the signed manifests with the version
+        env:
+          MANIFESTS_REF: ${{ steps.manifests.outputs.ref }}
+        run: |
+          flux tag artifact "oci://$MANIFESTS:unsigned-$VERSION" --tag="$VERSION"
+          signed=${MANIFESTS_REF#*@}
+          tagged=$(docker buildx imagetools inspect "$MANIFESTS:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          [ "$tagged" = "$signed" ] || { echo "$MANIFESTS:$VERSION is $tagged, not the $signed this run signed" >&2; exit 1; }
+          echo "Manifests tagged \`$MANIFESTS:$VERSION\`" >>"$GITHUB_STEP_SUMMARY"
