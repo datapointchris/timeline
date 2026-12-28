@@ -1,6 +1,10 @@
-# forge-toolchain: 79
+# forge-toolchain: 81
 fail_fast: true
 default_stages: [pre-commit]
+ci:
+  skip:
+    # The vue job already runs these tests in full.
+    - vitest
 repos:
 
 # generated:conventional-commits - Conventional commits
@@ -277,7 +281,10 @@ repos:
         entry: bash -c 'cd client && npx --no-install prettier --write .'
         language: system
         pass_filenames: false
-        files: '^client/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
+        # Every type that `prettier --write .` formats, and prettier's own
+        # config. A change to a type it formats but files: skips would pass
+        # this hook and fail the next run over the whole tree.
+        files: '^client/(.*\.(vue|js|cjs|mjs|ts|cts|mts|jsx|tsx|css|scss|less|json|json5|html|md|yaml|yml)|(.*/)?(\.prettierrc[^/]*|prettier\.config\.[^/]*|\.prettierignore))$'
 
       - id: vue-typecheck-client
         name: typecheck (vue)-client
@@ -307,7 +314,10 @@ repos:
         entry: bash -c 'cd server && npx --no-install prettier --write .'
         language: system
         pass_filenames: false
-        files: '^server/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
+        # Every type that `prettier --write .` formats, and prettier's own
+        # config. A change to a type it formats but files: skips would pass
+        # this hook and fail the next run over the whole tree.
+        files: '^server/(.*\.(vue|js|cjs|mjs|ts|cts|mts|jsx|tsx|css|scss|less|json|json5|html|md|yaml|yml)|(.*/)?(\.prettierrc[^/]*|prettier\.config\.[^/]*|\.prettierignore))$'
 
       - id: vue-typecheck-server
         name: typecheck (vue)-server
@@ -337,7 +347,10 @@ repos:
         entry: bash -c 'cd shared && npx --no-install prettier --write .'
         language: system
         pass_filenames: false
-        files: '^shared/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
+        # Every type that `prettier --write .` formats, and prettier's own
+        # config. A change to a type it formats but files: skips would pass
+        # this hook and fail the next run over the whole tree.
+        files: '^shared/(.*\.(vue|js|cjs|mjs|ts|cts|mts|jsx|tsx|css|scss|less|json|json5|html|md|yaml|yml)|(.*/)?(\.prettierrc[^/]*|prettier\.config\.[^/]*|\.prettierignore))$'
 
       - id: vue-typecheck-shared
         name: typecheck (vue)-shared
