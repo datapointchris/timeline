@@ -29,7 +29,7 @@ export function getRelationshipsByEventId(eventId: string): {
 
 export function createRelationship(input: CreateRelationshipInput): Relationship {
   if (!VALID_TYPES.includes(input.type)) {
-    throw new InvalidRelationshipTypeError(`Invalid relationship type: ${input.type}`)
+    throw new InvalidRelationshipTypeError(`Invalid relationship type: ${input.type}. Use one of: ${VALID_TYPES.join(', ')}`)
   }
 
   const sourceExists = db.prepare('SELECT 1 FROM events WHERE id = ?').get(input.source_id)
