@@ -6,7 +6,13 @@ import pg from 'pg'
 // Routes branch on the class, and the response carries the code beside the message,
 // so a client or test decides on the code and the wording stays free to change.
 
-export type ErrorCode = 'not_found' | 'invalid_relationship_type' | 'self_relationship' | 'duplicate' | 'unknown_field'
+export type ErrorCode =
+  | 'not_found'
+  | 'invalid_relationship_type'
+  | 'self_relationship'
+  | 'duplicate'
+  | 'unknown_field'
+  | 'database_unavailable'
 
 export class NotFoundError extends Error {
   readonly code = 'not_found' satisfies ErrorCode
@@ -25,9 +31,43 @@ export class SelfRelationshipError extends Error {
 const UNIQUE_VIOLATION = '23505'
 
 // drizzle wraps the driver's error in its own, with the driver's as the cause.
+function driverErrorOf(error: unknown): unknown {
+  return error instanceof Error && error.cause instanceof Error ? error.cause : error
+}
+
 export function isDuplicateKey(error: unknown): boolean {
-  const driverError = error instanceof Error && error.cause instanceof pg.DatabaseError ? error.cause : error
+  const driverError = driverErrorOf(error)
   return driverError instanceof pg.DatabaseError && driverError.code === UNIQUE_VIOLATION
+}
+
+// Postgres's classes for a lost connection (08), too few resources (53) and an operator's or a timeout's
+// cancel (57).
+const UNAVAILABLE_SQLSTATE_CLASSES = ['08', '53', '57']
+const UNAVAILABLE_SOCKET_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EPIPE',
+])
+// node-postgres raises these with no code when a connection, or a query on one, runs out of time or ends.
+const UNAVAILABLE_DRIVER_MESSAGES = [/^timeout exceeded when trying to connect$/, /^Connection terminated/, /^Query read timeout$/]
+
+// True when the database could not answer, as opposed to refusing what was asked.
+export function isDatabaseUnavailable(error: unknown): boolean {
+  const driverError = driverErrorOf(error)
+  if (driverError instanceof pg.DatabaseError) {
+    return UNAVAILABLE_SQLSTATE_CLASSES.some((sqlClass) => driverError.code?.startsWith(sqlClass))
+  }
+  if (!(driverError instanceof Error)) return false
+  const code = (driverError as NodeJS.ErrnoException).code
+  return (
+    (code !== undefined && UNAVAILABLE_SOCKET_CODES.has(code)) ||
+    UNAVAILABLE_DRIVER_MESSAGES.some((message) => message.test(driverError.message))
+  )
 }
 
 // The one error body every answer carries: the status text, a sentence a person reads,

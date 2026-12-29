@@ -27,7 +27,7 @@ In a fresh clone, after `npm ci`:
 ```bash
 task db:seed                    # start the local Postgres, migrate it, then replace its rows with samples
 task dev                        # API on :3000, Vite on :5173 proxying /api to it, both reload on edit
-curl localhost:5173/api/ready   # {"status":"ready","database":"connected",...}, through the proxy
+curl localhost:5173/api/ready   # {"status":"ready","database":"reached",...}, through the proxy
 ```
 
 Then open <http://localhost:5173>. The sample events are on the timeline.
@@ -51,7 +51,9 @@ The server never changes the schema. `task db:migrate` applies each pending migr
 and `task dev` and `task db:seed` run it first.
 
 The proof is `/api/ready`, not `/api/health`. `/api/health` answers 200 whatever state the database
-is in. `/api/ready` runs a query and answers 503 when it fails.
+is in. `/api/ready` answers 503 until the server's first query succeeds, and 200 from then on. A
+later outage is answered per request: a route whose query cannot reach the database answers 503
+with code `database_unavailable`.
 
 ## The data — events on one axis, relationships stored once and read from both ends
 
@@ -151,8 +153,8 @@ returns rows in no fixed order. Text sorts with `COLLATE "C"`, by byte, whatever
 locale. A service takes an `Executor`, the pool or one transaction's connection, where a caller
 composes writes into one transaction.
 
-Every table and column carries the name it had in the SQLite store this app once used. The load that
-moved those rows copies each column into the one of the same name. `is_bce` is a boolean, the
+Table and column names match a SQLite dump of this app's rows, which the cluster's load Job copies in
+column for column. Renaming one breaks that load. `is_bce` is a boolean, the
 timestamps are `timestamptz`, and the API returns them in ISO 8601. `date_start` and `date_end` are
 text, because a historical date may be a year, a month, a day or free text.
 
@@ -181,8 +183,8 @@ The runtime image holds the compiled server, the built client, the migrations an
 `node_modules`. It holds no `shared/`. Every server import from `shared` is `import type`, which
 TypeScript erases at compile. So the server may import only types from `shared`.
 
-The image's `HEALTHCHECK` probes `/api/health`. A container whose database is failing stays healthy
-and answers 503 on `/api/ready`.
+The image's `HEALTHCHECK` probes `/api/health`. A container that has not yet reached its database
+stays healthy and answers 503 on `/api/ready`.
 
 ### A release publishes signed manifests for k3s
 

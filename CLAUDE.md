@@ -33,7 +33,8 @@ from the migrate Job, `task db:migrate` and the suite's global setup.
 - **Three files reach `db` directly, each for its own reason:**
   - `server/src/db/seed.ts` empties the tables and writes the sample data.
   - `server/src/test/setup.ts` empties every table before each test.
-  - `server/src/app.test.ts` makes `db.execute` reject, to test the readiness route's failure answer.
+  - `server/src/app.test.ts` makes `db.execute` and `db.select` fail, to test the readiness route and a
+    route's answer when the database cannot answer.
 
 ## The editor and the timeline packages are accepted, and each runs with the page's full reach
 

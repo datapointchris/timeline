@@ -8,8 +8,20 @@ import * as schema from './schema.js'
 // The server logs in as the app role, which reads and writes rows and changes no schema. The migrate Job,
 // server/src/db/apply-migrations.ts, makes the schema first as the database's owner. The pool connects on the
 // first query, so a server whose database is not up yet starts, and /api/ready answers 503 until it is.
-// A connection attempt gives up after 5 s, so a request to an unreachable database fails rather than hangs.
-const pool = new pg.Pool({ ...connectionFromEnvironment(process.env), connectionTimeoutMillis: 5000 })
+// Every wait on the database has a deadline, so a request fails rather than hangs:
+// - a new connection gives up after 5 s;
+// - Postgres cancels a statement after 10 s;
+// - the driver gives up on an answer after 12 s, which covers a server that stopped answering on an open
+//   connection, and the pool then drops that connection;
+// - TCP keepalive finds a connection whose peer vanished without closing it.
+const pool = new pg.Pool({
+  ...connectionFromEnvironment(process.env),
+  connectionTimeoutMillis: 5_000,
+  statement_timeout: 10_000,
+  query_timeout: 12_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+})
 
 // Postgres ends an idle connection when it restarts or fails over, and the pool replaces it on the next query.
 // An `error` event with no listener would end the process instead.

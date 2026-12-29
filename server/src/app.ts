@@ -6,7 +6,7 @@ import relationshipsRouter from './routes/relationships.js'
 import tagsRouter from './routes/tags.js'
 import { isDatabaseReady } from './db/index.js'
 import { logger } from './lib/logger.js'
-import { sendError } from './errors.js'
+import { isDatabaseUnavailable, sendError } from './errors.js'
 
 type HttpError = Error & { status?: number; expose?: boolean }
 
@@ -38,21 +38,28 @@ export function createApp() {
     })
   })
 
+  // Ready once the server has reached its database, and ready from then on. A later outage is answered per
+  // request with the app's own 503, so the pod stays in the Service and the page still loads.
+  let reachedDatabase = false
   app.get('/api/ready', async (_req, res) => {
-    try {
-      if (!(await isDatabaseReady())) {
-        res.status(503).json({ status: 'not_ready', database: 'unexpected_response' })
+    if (!reachedDatabase) {
+      try {
+        if (!(await isDatabaseReady())) {
+          res.status(503).json({ status: 'not_ready', database: 'unexpected_response' })
+          return
+        }
+        reachedDatabase = true
+      } catch (err) {
+        logger.error({ err }, 'readiness probe failed')
+        res.status(503).json({ status: 'not_ready', database: 'error' })
         return
       }
-      res.json({
-        status: 'ready',
-        database: 'connected',
-        timestamp: new Date().toISOString(),
-      })
-    } catch (err) {
-      logger.error({ err }, 'readiness probe failed')
-      res.status(503).json({ status: 'not_ready', database: 'error' })
     }
+    res.json({
+      status: 'ready',
+      database: 'reached',
+      timestamp: new Date().toISOString(),
+    })
   })
 
   app.use('/api/events', eventsRouter)
@@ -67,6 +74,11 @@ export function createApp() {
   app.use((err: HttpError, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (err.expose && err.status !== undefined && err.status < 500) {
       sendError(res, err.status, err.message)
+      return
+    }
+    if (isDatabaseUnavailable(err)) {
+      logger.error({ err }, 'the database did not answer')
+      sendError(res, 503, 'The database did not answer', 'database_unavailable')
       return
     }
     logger.error({ err }, 'unhandled error')

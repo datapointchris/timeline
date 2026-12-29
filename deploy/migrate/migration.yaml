@@ -33,12 +33,14 @@ metadata:
     kubernetes.io/description: Migrates the timeline Postgres schema to the release's newest before its server rolls out
     ignore-check.kube-linter.io/job-ttl-seconds-after-finished: 'Flux recreates a Job its TTL deleted, and would run the migration again'
 spec:
-  # The script retries its first connection for 60 seconds, which covers a
-  # Postgres that is still starting and a policy that admits the pod late. A
-  # retry here covers a pod lost before it finished. Each try is idempotent:
-  # drizzle applies the pending migrations and their version rows in one
-  # transaction. The deadline covers all three tries' connection waits.
-  backoffLimit: 2
+  # The script retries its first connection, which covers a Postgres that is
+  # still starting and a policy that admits the pod late. A retry here covers a
+  # try that failed for another reason. Each try is idempotent: drizzle applies
+  # the pending migrations and their version rows in one transaction. The
+  # deadline stays above (backoffLimit + 1) tries of CONNECT_SECONDS plus
+  # ATTEMPT_SECONDS, from server/src/db/apply-migrations.ts, with the Job's
+  # backoff between them.
+  backoffLimit: 1
   activeDeadlineSeconds: 180
   # A drain or a preemption spends no retry.
   podFailurePolicy:

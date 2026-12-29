@@ -93,6 +93,11 @@ async function main(): Promise<void> {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   main().catch((error: unknown) => {
     console.error(`timeline migrate: ${error instanceof Error ? error.message : String(error)}`)
+    // drizzle's error names the statement, and the Postgres error it wraps says why the statement failed.
+    if (error instanceof Error && error.cause instanceof Error) {
+      const code = (error.cause as { code?: string }).code
+      console.error(`timeline migrate: Postgres said: ${error.cause.message}${code ? ` (SQLSTATE ${code})` : ''}`)
+    }
     process.exit(1)
   })
 }

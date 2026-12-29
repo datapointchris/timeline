@@ -61,7 +61,7 @@ spec:
         runAsGroup: 10035
         seccompProfile:
           type: RuntimeDefault
-      # Covers the preStop sleep and the server's own 10 s drain on TERM.
+      # Covers the preStop sleep and the drain timeout in server/src/index.ts.
       terminationGracePeriodSeconds: 20
       containers:
         - name: timeline
@@ -105,7 +105,7 @@ spec:
               port: http
             initialDelaySeconds: 20
             periodSeconds: 30
-          # /api/ready answers 503 while the database fails a query.
+          # /api/ready answers 503 until the server first reaches its database, and 200 after.
           readinessProbe:
             httpGet:
               path: /api/ready
