@@ -1,10 +1,8 @@
 # syntax=docker/dockerfile:1.7
-# Both installs below start from this stage: the native build tools and the dependency manifests.
+# Both installs below start from this stage: the dependency manifests. No dependency compiles native code, so
+# the stage holds no build tools.
 FROM node:24-alpine AS toolchain
 WORKDIR /app
-
-# better-sqlite3 needs python/make/g++ at install time for native compilation
-RUN apk add --no-cache python3 make g++
 
 # The lockfile and per-workspace package.json files only, so the install layers
 # only invalidate when dependencies change, not on every source edit.
@@ -53,8 +51,9 @@ RUN apk upgrade --no-cache \
 #  - shared/ is intentionally absent: every server import from 'shared' is
 #    `import type` which TypeScript erases at emit, so the runtime bundle has
 #    zero references to the shared package.
-#  - migrations live where TIMELINE_MIGRATIONS_DIR says, so the server finds
-#    them with no env file. Its own default is the path in a source checkout.
+#  - migrations live where TIMELINE_MIGRATIONS_DIR says, so the migrate Job's
+#    `node server/dist/db/apply-migrations.js` finds them with no env file. Its
+#    own default is the path in a source checkout.
 #  - client-dist is at /app/client-dist to match the default TIMELINE_STATIC_DIR in
 #    server/src/index.ts.
 ENV TIMELINE_MIGRATIONS_DIR=/app/migrations
@@ -66,12 +65,10 @@ COPY --from=builder /app/client/dist ./client-dist
 COPY --from=builder /app/package.json ./package.json
 
 # The server runs at uid 10035, a uid of its own. node's image ships a `node` user at 1000, which
-# is usually a person's login on the host, so the server never runs as `node`. The host directory
-# mounted at /app/data has to be owned by 10035.
+# is usually a person's login on the host, so the server never runs as `node`. It writes no file, so
+# the image holds no directory it owns.
 RUN addgroup -S -g 10035 timeline \
-  && adduser -S -D -H -u 10035 -G timeline -s /sbin/nologin timeline \
-  && mkdir -p /app/data \
-  && chown 10035:10035 /app/data
+  && adduser -S -D -H -u 10035 -G timeline -s /sbin/nologin timeline
 USER 10035:10035
 
 EXPOSE 3000

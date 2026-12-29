@@ -38,7 +38,6 @@
     "vue-eslint-parser": "^10.2.0"
   },
   "allowScripts": {
-    "better-sqlite3": true,
     "esbuild": false,
     "fsevents": false,
     "protobufjs": false

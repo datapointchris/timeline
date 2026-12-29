@@ -1,48 +1,33 @@
-import Database, { type Database as DatabaseType } from 'better-sqlite3'
-import fs from 'fs'
-import path from 'path'
-import { fileURLToPath } from 'url'
-import { drizzle } from 'drizzle-orm/better-sqlite3'
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import pg from 'pg'
+import { sql } from 'drizzle-orm'
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
+import { logger } from '../lib/logger.js'
+import { connectionFromEnvironment } from './connection.js'
+import * as schema from './schema.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+// The server logs in as the app role, which reads and writes rows and changes no schema. The migrate Job,
+// server/src/db/apply-migrations.ts, makes the schema first as the database's owner. The pool connects on the
+// first query, so a server whose database is not up yet starts, and /api/ready answers 503 until it is.
+// A connection attempt gives up after 5 s, so a request to an unreachable database fails rather than hangs.
+const pool = new pg.Pool({ ...connectionFromEnvironment(process.env), connectionTimeoutMillis: 5000 })
 
-const isTest = process.env.NODE_ENV === 'test' || process.env.VITEST === 'true'
+// Postgres ends an idle connection when it restarts or fails over, and the pool replaces it on the next query.
+// An `error` event with no listener would end the process instead.
+pool.on('error', (err) => {
+  logger.warn({ err }, 'an idle database connection ended')
+})
 
-const retiredPath = process.env.DATABASE_PATH
-if (retiredPath && retiredPath !== process.env.TIMELINE_DATABASE_PATH) {
-  throw new Error('DATABASE_PATH is retired: set TIMELINE_DATABASE_PATH instead')
-}
+export const db: NodePgDatabase<typeof schema> = drizzle(pool, { schema })
 
-// src/test/setup.ts deletes every row before each test, so a suite pointed at TIMELINE_DATABASE_PATH would
-// wipe that database. Tests always open :memory:.
-const DB_PATH = isTest ? ':memory:' : (process.env.TIMELINE_DATABASE_PATH ?? path.join(__dirname, '..', '..', '..', 'data', 'timeline.db'))
-
-const MIGRATIONS_DIR = process.env.TIMELINE_MIGRATIONS_DIR ?? path.join(__dirname, '..', '..', 'migrations')
-
-// better-sqlite3 creates a missing database file but refuses a missing directory.
-if (DB_PATH !== ':memory:') {
-  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true })
-}
-
-export const db: DatabaseType = new Database(DB_PATH)
-
-if (!isTest) {
-  db.pragma('journal_mode = WAL')
-}
-db.pragma('foreign_keys = ON')
-
-export function initializeDatabase(): void {
-  const drizzleDb = drizzle(db)
-  migrate(drizzleDb, { migrationsFolder: MIGRATIONS_DIR })
-}
+// What a service passes a query through: the pool, or one transaction's connection.
+export type Executor = Pick<typeof db, 'select' | 'insert' | 'update' | 'delete' | 'execute'>
 
 // Throws when the query fails, so a caller can tell a failing database from an unexpected answer.
-export function isDatabaseReady(): boolean {
-  const row = db.prepare('SELECT 1 as ok').get() as { ok: number } | undefined
-  return row?.ok === 1
+export async function isDatabaseReady(): Promise<boolean> {
+  const result = await db.execute<{ ok: number }>(sql`SELECT 1 AS ok`)
+  return result.rows[0]?.ok === 1
 }
 
-export function closeDatabase(): void {
-  db.close()
+export async function closeDatabase(): Promise<void> {
+  await pool.end()
 }

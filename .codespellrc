@@ -1,0 +1,3 @@
+# codespell reads vitest's afterAll hook as "after all". The name is vitest's, so no source fix exists.
+[codespell]
+ignore-words-list = afterall

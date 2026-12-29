@@ -1,0 +1,2 @@
+# A byte-for-byte copy of the role script production runs, written for psql, whose \set and \gexec lines are not SQL.
+server/local-postgres/converge-owner-and-app-role.sql

@@ -5,6 +5,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // start-postgres.ts starts and migrates the suite's Postgres once, and setup.ts empties it before each test.
+    globalSetup: ['src/test/start-postgres.ts'],
     setupFiles: ['src/test/setup.ts'],
     sequence: {
       shuffle: false,

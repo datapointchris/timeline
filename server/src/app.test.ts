@@ -26,9 +26,7 @@ describe('probe routes', () => {
   })
 
   it('GET /api/ready answers 503 when the database query fails', async () => {
-    vi.spyOn(db, 'prepare').mockImplementationOnce(() => {
-      throw new Error('database is locked')
-    })
+    vi.spyOn(db, 'execute').mockRejectedValueOnce(new Error('connection terminated unexpectedly'))
 
     const response = await request(app).get('/api/ready')
 

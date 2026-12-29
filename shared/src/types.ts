@@ -56,7 +56,7 @@ export interface Relationship {
 export interface Media {
   id: number
   event_id: string
-  type: MediaType
+  type: MediaType | null
   url: string
   caption: string | null
   created_at: string

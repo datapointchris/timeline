@@ -2,7 +2,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import express from 'express'
 import { createApp } from './app.js'
-import { initializeDatabase, closeDatabase } from './db/index.js'
+import { closeDatabase } from './db/index.js'
 import { logger } from './lib/logger.js'
 import { shutdownTracing } from './tracing/shutdown.js'
 
@@ -10,8 +10,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const PORT = Number(process.env.PORT ?? 3000)
 const isProduction = process.env.NODE_ENV === 'production'
-
-initializeDatabase()
 
 const app = createApp()
 
@@ -45,7 +43,7 @@ function shutdown(signal: string): void {
       logger.error({ err }, 'http server close error')
     }
     try {
-      closeDatabase()
+      await closeDatabase()
     } catch (closeErr) {
       logger.error({ err: closeErr }, 'database close error')
     }

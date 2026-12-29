@@ -38,9 +38,9 @@ export function createApp() {
     })
   })
 
-  app.get('/api/ready', (_req, res) => {
+  app.get('/api/ready', async (_req, res) => {
     try {
-      if (!isDatabaseReady()) {
+      if (!(await isDatabaseReady())) {
         res.status(503).json({ status: 'not_ready', database: 'unexpected_response' })
         return
       }

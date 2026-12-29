@@ -4,7 +4,7 @@ A web app for placing books, people, events and ideas on one timeline, and for r
 bear on each other. A plain timeline says when each thing happened. This one also records which
 entry led to which, as typed relationships readable from either end.
 
-It is a Vue 3 single-page app, an Express API and one SQLite file. The code sits in three npm
+It is a Vue 3 single-page app and an Express API over Postgres. The code sits in three npm
 workspaces. `client` is the app, `server` is the API, and `shared` holds the TypeScript types both
 use. In production one Node container serves the API and the built app together.
 
@@ -16,8 +16,8 @@ cd timeline
 npm ci       # one lockfile at the root installs client, server and shared
 ```
 
-It needs the Node major that `.nvmrc` names, and `cat .nvmrc` prints it. Docker is needed only for
-the container. `task setup` runs the same `npm ci`. Task is optional, because its tasks wrap npm
+It needs the Node major that `.nvmrc` names, and `cat .nvmrc` prints it. Docker runs the local
+Postgres, the test suite's own Postgres and the container. `task setup` runs the same `npm ci`. Task is optional, because its tasks wrap npm
 scripts and `docker compose` commands. `task --list` is the index of what can be run.
 
 ## Starting from scratch
@@ -25,22 +25,30 @@ scripts and `docker compose` commands. `task --list` is the index of what can be
 In a fresh clone, after `npm ci`:
 
 ```bash
-npm --prefix server run db:seed   # create and migrate data/timeline.db, then replace its rows with samples
-npm run dev                       # API on :3000, Vite on :5173 proxying /api to it, both reload on edit
-curl localhost:5173/api/ready     # {"status":"ready","database":"connected",...}, through the proxy
+task db:seed                    # start the local Postgres, migrate it, then replace its rows with samples
+task dev                        # API on :3000, Vite on :5173 proxying /api to it, both reload on edit
+curl localhost:5173/api/ready   # {"status":"ready","database":"connected",...}, through the proxy
 ```
 
 Then open <http://localhost:5173>. The sample events are on the timeline.
 
-`data/` is gitignored. `TIMELINE_DATABASE_PATH` puts the file anywhere else. The database runs in WAL mode,
-so SQLite keeps `timeline.db-wal` and `timeline.db-shm` beside it.
+`task db:up` starts the `postgres` service of `docker-compose.yml` on `127.0.0.1:5436`, at the image
+production runs. Its first start makes timeline's two roles and two databases, with the grants
+production gives them. Role `timeline` owns databases `timeline` and `timeline_test` and runs the
+migrations. Role `timeline_app` reads and writes rows and changes no schema, and the server logs in
+as it. `server/local-postgres/` holds the SQL that the first start runs. The data lives in the
+compose volume `postgres`, which `docker compose down --volumes` removes.
+
+The server reads its login from `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USERNAME`,
+`POSTGRES_PASSWORD` and `POSTGRES_DB`, and refuses to start while any of them is unset. `task dev`
+sets them to the local app role. `.env.example` lists every variable the server reads.
 
 `db:seed` deletes every event, tag, relationship and media row before it inserts the samples. A
 second run resets the database. It never adds a second copy. Point it only at a database you can
 lose.
 
-The server applies pending migrations every time it starts, and the seed does too. A fresh database
-needs no separate schema step.
+The server never changes the schema. `task db:migrate` applies each pending migration as the owner,
+and `task dev` and `task db:seed` run it first.
 
 The proof is `/api/ready`, not `/api/health`. `/api/health` answers 200 whatever state the database
 is in. `/api/ready` runs a query and answers 503 when it fails.
@@ -73,8 +81,8 @@ maps each to its status and error code:
 - a repeat of the same source, target and type, with 409 `duplicate`
 - one whose source or target does not exist, with 404 `not_found`
 
-Deleting an event deletes its relationships, its tag links and its media. SQLite enforces the
-foreign keys on every connection.
+Deleting an event deletes its relationships, its tag links and its media, through the foreign keys'
+`ON DELETE CASCADE`.
 
 The event types, date precisions and relationship types are fixed vocabularies.
 `server/src/db/schema.ts` declares each one. `shared/src/types.ts` carries the same lists, plus the
@@ -95,7 +103,10 @@ curl localhost:3000/api/tags                          # every tag
 ```
 
 Lists come back in date order. `after` and `before` take a year and include it, with a BCE year
-negative. An event's year is the leading number of its `date_start`.
+negative. An event's year is the leading number of its `date_start`, after any spaces and with its
+sign. A `date_start` that opens with no digit, such as `c. 1500`, reads as year 0, and an event with
+no date comes first. Events in one year order by `date_start` as bytes, then by when they were
+written.
 
 Events are written with `POST`, `PUT` and `DELETE` under `/api/events`. A tag is added with `POST
 /api/tags/events/<id>/tags`, and a relationship with `POST /api/relationships`. `server/src/routes/`
@@ -111,50 +122,56 @@ authenticating proxy in front of it before it faces a network.
 Outside production the server sends permissive CORS headers. In production it sends none, because
 the API and the app share one origin.
 
-## The schema — written in Drizzle, queried in raw SQL, migrated on every start
+## The schema — written in Drizzle, migrated by its own step before the server starts
 
 ```bash
 # after editing server/src/db/schema.ts
-npm --prefix server run db:generate   # write the next SQL migration under server/migrations/
+task db:generate   # write the next SQL migration under server/migrations/, with its unneeded quotes removed
+task db:migrate    # apply it to the local Postgres, as the owner
 ```
 
-Commit the generated SQL with the schema change. The next server start applies it, and records it in
-the `__drizzle_migrations` table.
+Commit the generated SQL with the schema change. `server/src/db/apply-migrations.ts` applies every
+pending migration in one transaction, and records each in `drizzle.__drizzle_migrations`. In
+production it runs as the `timeline-migrate` Job in `deploy/migrate/`, before the release's server
+rolls out. So each migration keeps the release before it working, because the old server serves on
+the new schema while the new one starts.
 
-Never run `drizzle-kit push`. It changes the database without writing that ledger. When a generated
-migration later makes the same change, the server start that applies it fails.
+drizzle-kit quotes every identifier, and the `sqlfluff-lint` hook refuses a quote that is not needed.
+`db:generate` runs sqlfluff's fix for that rule alone, at the release the hook pins.
+
+Never run `drizzle-kit push`. It builds tables without the journal the migrate step reads.
+`server/drizzle.config.ts` names no database, so push has nowhere to write.
 
 A migration is never edited once it is on `main`. A database that already applied a migration never
 runs a later version of the same file. A fix goes in a migration of its own.
 
-Drizzle owns the schema and the migrations, and nothing more. The services in
-`server/src/services/` query through better-sqlite3's `db.prepare(...)`. Both share one connection.
-Any query may use either style. One service file keeps to one style.
+The services in `server/src/services/` query through Drizzle's builder, with a `sql` fragment where
+the builder has no form, as in the chronological sort. Every list names its order, because Postgres
+returns rows in no fixed order. Text sorts with `COLLATE "C"`, by byte, whatever the database's
+locale. A service takes an `Executor`, the pool or one transaction's connection, where a caller
+composes writes into one transaction.
 
-`server/migrations/0000_goofy_spectrum.sql` is the one migration edited by hand. Its `IF NOT EXISTS`
-clauses let it apply to a database whose tables already exist. Each migration generated after it
-stays as drizzle-kit wrote it.
+Every table and column carries the name it had in the SQLite store this app once used. The load that
+moved those rows copies each column into the one of the same name. `is_bce` is a boolean, the
+timestamps are `timestamptz`, and the API returns them in ISO 8601. `date_start` and `date_end` are
+text, because a historical date may be a year, a month, a day or free text.
 
 ## The container — the production image, run from this checkout before it ships
 
 ```bash
-cp .env.example .env      # the container's settings; container:start refuses to run without it
-task container:start      # build the image from this checkout, run it on :3000, wait until healthy
+task container:start      # build the image, migrate the local Postgres, serve on :3000, wait until healthy
 curl localhost:3000/api/ready
 task container:stop
 ```
 
-`container:start` runs `docker-compose.local.yml`. It mounts `./data`, which holds the database
-`npm run dev` uses, and applies any pending migrations to it on start. The image runs the server at
-uid 10035. The local run passes your own uid instead, so the server can write the `./data` you own.
-In production, the host directory mounted at `/app/data` has to be owned by 10035. It takes port 3000, so stop
-`npm run dev` first. Its logs are `docker compose -f docker-compose.local.yml logs -f`.
+`docker-compose.yml` is the local stack, with three services. `postgres` is the database `task dev`
+uses. `migrate` runs the image's `node server/dist/db/apply-migrations.js` as the owner and exits,
+as the migrate Job does. `timeline` starts once that succeeds, as the app role, on port 3000, so stop
+`npm run dev` first. Its logs are `docker compose logs -f timeline`. The image runs the server at
+uid 10035, and it writes no file.
 
-The `.env` is required because `docker-compose.local.yml` reads the container's settings from it. The
-image sets `TIMELINE_MIGRATIONS_DIR` itself, to the directory where the Dockerfile copies the
-migrations. `.env.example` holds the container's settings, each under a comment that describes it. The
-server refuses to start while the retired `DATABASE_PATH` names a different path from
-`TIMELINE_DATABASE_PATH`.
+The image sets `TIMELINE_MIGRATIONS_DIR` itself, to the directory where the Dockerfile copies the
+migrations.
 
 With `NODE_ENV=production` the server also serves the built app. The `/api` routes come first, so an
 API path always wins over a static file. Any other path returns `index.html`, and the client router
@@ -167,37 +184,16 @@ TypeScript erases at compile. So the server may import only types from `shared`.
 The image's `HEALTHCHECK` probes `/api/health`. A container whose database is failing stays healthy
 and answers 503 on `/api/ready`.
 
-Every push to `main` runs the checks, then publishes `ghcr.io/datapointchris/timeline` tagged
-`latest`, `sha-<7>` and `sha-<12>`, each the commit's first characters. The image is public.
-`docker-compose.yml` is the production deployment, with the image named by repository alone. No task
-or npm script starts it, and production never runs it as committed. The `docker-compose-config`
-pre-commit hook checks that it parses. The deployment sends traces to the host's collector at
-`host.docker.internal:4318`, which `extra_hosts` maps to the Docker bridge.
-
-The same run publishes the deploy directory, `ghcr.io/datapointchris/timeline/deploy:sha-<12>`. It
-holds one file, `docker-compose.yml`, with the image line naming the image that run pushed by digest.
-The production host pulls that version and runs its compose file, so what is running is always one
-named release, and a rollback deploys an earlier `sha-<12>`.
-reusable-workflows' `webapp-deploy.yml` renders and pushes it with ORAS, then pulls it back and
-compares it byte for byte. A published version is never replaced. A re-run finds the image and the directory
-already published, builds nothing, and fails if the directory it renders differs from the one
-published.
-
-```bash
-oras pull ghcr.io/datapointchris/timeline/deploy:sha-<12>
-```
-
 ### A release publishes signed manifests for k3s
 
-`.github/workflows/release.yml` runs on the same push as `docker-publish.yml`. Where the commits
-since the last version call for one, go-semantic-release cuts `v<semver>`, and the line starts at
+`.github/workflows/release.yml` runs on each push to `main`. Where the commits since the last version
+call for one, go-semantic-release cuts `v<semver>`, and the line starts at
 `v1.0.0`. A `ci:` or `chore:` push cuts none. The release then pushes `deploy/` as
 `ghcr.io/datapointchris/timeline/manifests:<semver>`, with the image pinned by digest, for a Flux
 OCIRepository on k3s to follow by semver range.
 
-- **The release builds its own image, `timeline:<semver>`.** `docker-publish.yml` pushes
-  `timeline:sha-<12>` on the same push. So neither workflow moves a tag that the other pinned by
-  digest.
+- **The release builds and pushes the image, `ghcr.io/datapointchris/timeline:<semver>`.** The image
+  is public.
 - **`release/pin-manifests`** copies `deploy/`, names the image `timeline` by its digest with
   `kustomize edit set image`, and labels every object with the version. It builds each path, so a
   path that will not build fails the release. It refuses the committed zero digest.
@@ -215,9 +211,18 @@ cosign verify \
   ghcr.io/datapointchris/timeline/manifests:<semver>
 ```
 
-`deploy/app/` holds the server's Deployment, Service and volume claim. They repeat the image's uid,
-port, routes and data mount, so a change to one of those edits them too. The cluster declares the
-namespace, the route and the account that applies them, so none of those is here.
+The artifact holds two paths, which the cluster applies in order:
+
+- **`deploy/migrate/`** holds Job `timeline-migrate`, which runs the release's migrations as the
+  owner, from Secret `postgres`. Flux's force annotation replaces the Job when a release changes its
+  image, and that runs the next migration.
+- **`deploy/app/`** holds the server's Deployment and Service. The server logs in as the app role
+  from Secret `postgres-app`, and reads its settings from ConfigMap `timeline-settings`. A release
+  rolls out with the new pod ready before the old one stops.
+
+Both repeat the image's uid, port, routes and entry points, so a change to one of those edits them
+too. The cluster declares the namespace, both Secrets, the settings, the route and the account that
+applies them, so none of those is here.
 
 ## Tracing — off until `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector
 
@@ -249,10 +254,17 @@ caller's child. Every member of its `baggage` header is copied onto the span as 
 `OTEL_TRACES_EXPORTER` and `OTEL_EXPORTER_OTLP_PROTOCOL` have no effect on traces. `start.ts`
 names its own span processors, and the SDK then builds none from those variables.
 
-## Checks — only the server has tests, and they run in memory
+## Checks — only the server has tests, and they run on a Postgres they start
 
 ```bash
-npm test      # the server's suite, on an in-memory database whatever TIMELINE_DATABASE_PATH names
+npm test      # the server's suite, on a Postgres in Docker that the suite starts and removes
 task lint     # eslint, prettier --check and every workspace's type check, writing nothing
 task format   # apply the lint autofixes, then prettier --write
 ```
+
+`server/src/test/start-postgres.ts` starts a Postgres at the image and environment of
+`docker-compose.yml`'s `postgres` service, with its data on a tmpfs. It makes the same two roles and
+grants as the local stack, applies the migrations as the owner, and runs the suite as the app role
+on database `timeline_test`. So a query that the app role may not run fails in the suite. Each test
+starts from empty tables. `TEST_DATABASE_URL` names another database and the app role's login, and
+`TEST_MIGRATION_DATABASE_URL` the owner's. Either one skips the start.

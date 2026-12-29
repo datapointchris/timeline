@@ -20,7 +20,14 @@ tasks:
       - npm ci
 
   dev:
-    desc: Run the client and server together
+    desc: Run the client and server together, the server as the app role on the local Postgres
+    deps: [db:migrate]
+    env: &app-login
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: '5436'
+      POSTGRES_USERNAME: timeline_app
+      POSTGRES_PASSWORD: timeline_app
+      POSTGRES_DB: timeline
     cmds:
       - npm run dev
 
@@ -52,38 +59,47 @@ tasks:
     cmds:
       - npm run build
 
+  # drizzle-kit quotes every identifier, and the sqlfluff hook's RF06 refuses a quote that is not
+  # needed. The fix touches the quotes alone, at the release the hook pins.
   db:generate:
-    desc: Generate a drizzle migration from the current schema
-    # Never `drizzle-kit push`: it skips the __drizzle_migrations ledger, so a
-    # generated migration that makes the same change fails the server's start.
-    dir: server
+    desc: Write the next migration from server/src/db/schema.ts, with its unneeded quotes removed
+    # Never `drizzle-kit push`: it builds tables without the journal the migrate Job reads.
     cmds:
-      - npm run db:generate
+      - npm --prefix server run db:generate
+      - uvx sqlfluff@4.2.2 fix --dialect postgres --config .sqlfluff --rules RF06 server/migrations
+
+  db:up:
+    desc: Start the local Postgres on 127.0.0.1:5436, with timeline's roles and databases
+    cmds:
+      - docker compose up -d --wait postgres
+
+  db:migrate:
+    desc: Apply every migration database timeline lacks, as its owner, as the migrate Job does
+    deps: [db:up]
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: '5436'
+      POSTGRES_USERNAME: timeline
+      POSTGRES_PASSWORD: timeline
+      POSTGRES_DB: timeline
+    cmds:
+      - npm --prefix server run db:migrate
 
   db:seed:
-    desc: Seed the development database
-    dir: server
+    desc: Replace the local database's rows with the sample events
+    deps: [db:migrate]
+    env: *app-login
     cmds:
-      - npm run db:seed
+      - npm --prefix server run db:seed
 
-  # The root docker-compose.yml is the production deployment, so these name the
-  # local file. README § "The container" describes the local run.
+  # The local stack: Postgres, the image built from this checkout migrating as the owner, then serving as
+  # the app role. README § "The container" describes the local run.
   container:start:
-    desc: Build the image from this checkout, run it on :3000, and wait until it is healthy
-    preconditions:
-      - sh: test -f .env
-        msg: 'No .env at the repo root. Copy .env.example to .env.'
-    env:
-      TIMELINE_LOCAL_UID:
-        sh: id -u
-      TIMELINE_LOCAL_GID:
-        sh: id -g
+    desc: Build the image from this checkout, migrate the local Postgres, serve on :3000, and wait until healthy
     cmds:
-      # Docker creates a missing bind-mount source as root, which the server's uid cannot write.
-      - mkdir -p data
-      - docker compose -f docker-compose.local.yml up -d --build --wait
+      - docker compose up -d --build --wait
 
   container:stop:
-    desc: Stop the local container
+    desc: Stop the local stack, keeping the Postgres volume
     cmds:
-      - docker compose -f docker-compose.local.yml down
+      - docker compose down

@@ -6,6 +6,7 @@ spec:
   selector:
     app: timeline
   ports:
-    - port: 80
+    - name: http
+      port: 80
       targetPort: http
   type: ClusterIP
