@@ -281,35 +281,51 @@ button {
   overflow: hidden;
 }
 
+/* An event's rendered details, wherever a view shows them. A line of about 68 characters
+   with 1.7 leading is the readable measure for long text. */
 .prose {
-  line-height: 1.75;
+  max-width: 68ch;
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.prose p {
+  margin: 0 0 1rem;
+}
+
+.prose p:last-child {
+  margin-bottom: 0;
 }
 
 .prose h1,
 .prose h2,
 .prose h3 {
-  margin-top: 1.5em;
-  margin-bottom: 0.5em;
-  font-weight: 600;
+  margin: 1.5rem 0 0.75rem;
 }
 
-.prose p {
-  margin: 1em 0;
+.prose h1:first-child,
+.prose h2:first-child,
+.prose h3:first-child {
+  margin-top: 0;
+}
+
+.prose ul,
+.prose ol {
+  margin: 0 0 1rem;
+  padding-left: 1.5rem;
+}
+
+.prose blockquote {
+  margin: 1rem 0;
+  padding: 0.5rem 1rem;
+  border-left: 3px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-style: italic;
 }
 
 .prose a {
   color: var(--color-primary);
   text-decoration: underline;
-}
-
-.prose ul,
-.prose ol {
-  margin: 1em 0;
-  padding-left: 1.5em;
-}
-
-.prose li {
-  margin: 0.25em 0;
 }
 
 .sr-only {

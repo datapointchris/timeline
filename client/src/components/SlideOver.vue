@@ -133,7 +133,7 @@ onUnmounted(() => {
               v-if="event.details"
               class="event-details">
               <div
-                class="rich-content"
+                class="prose"
                 v-html="event.details"></div>
             </section>
 
@@ -303,48 +303,5 @@ onUnmounted(() => {
 
 .event-details {
   line-height: 1.7;
-}
-
-.rich-content {
-  font-size: 1rem;
-}
-
-.rich-content :deep(p) {
-  margin: 0 0 1rem;
-}
-
-.rich-content :deep(p:last-child) {
-  margin-bottom: 0;
-}
-
-.rich-content :deep(h1),
-.rich-content :deep(h2),
-.rich-content :deep(h3) {
-  margin: 1.5rem 0 0.75rem;
-}
-
-.rich-content :deep(h1:first-child),
-.rich-content :deep(h2:first-child),
-.rich-content :deep(h3:first-child) {
-  margin-top: 0;
-}
-
-.rich-content :deep(ul),
-.rich-content :deep(ol) {
-  margin: 0 0 1rem;
-  padding-left: 1.5rem;
-}
-
-.rich-content :deep(blockquote) {
-  margin: 1rem 0;
-  padding: 0.5rem 1rem;
-  border-left: 3px solid var(--color-border);
-  color: var(--color-text-secondary);
-  font-style: italic;
-}
-
-.rich-content :deep(a) {
-  color: var(--color-primary);
-  text-decoration: underline;
 }
 </style>
