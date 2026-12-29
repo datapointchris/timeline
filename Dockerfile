@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Both installs below start from this stage: the dependency manifests. No dependency compiles native code, so
-# the stage holds no build tools.
+# Both installs below start from this stage: the dependency manifests.
 FROM node:24-alpine AS toolchain
 WORKDIR /app
 

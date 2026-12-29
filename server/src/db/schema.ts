@@ -1,8 +1,8 @@
 import { pgTable, text, integer, boolean, timestamp, uniqueIndex, index, primaryKey } from 'drizzle-orm/pg-core'
 
-// The cutover's load copies each table and column of the SQLite store's dump into the one of the same name,
-// so the names here are that store's. date_start and date_end are text: a historical date may be a year, a year and a
-// month, or free text, and is_bce carries the era.
+// The cluster's load Job copies a SQLite dump of this app's rows into these tables by column name, so a rename
+// here breaks that load. date_start and date_end are text: a historical date may be a year, a year and a month,
+// or free text, and is_bce carries the era.
 
 // When a row was written. Every writer sets it or takes the default, so none is NULL.
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' }).notNull().defaultNow()
@@ -90,3 +90,7 @@ export const media = pgTable(
   },
   (t) => [index('idx_media_event').on(t.eventId)],
 )
+
+// Every table, each before any table it references, so deleting their rows in this order breaks no foreign key.
+// The app role holds no TRUNCATE, so emptying the database goes through this list.
+export const TABLES_CHILD_FIRST = [media, eventTags, relationships, tags, events] as const

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { db, closeDatabase } from './index.js'
-import { events as eventsTable, eventTags, media, relationships as relationshipsTable, tags } from './schema.js'
+import { events as eventsTable, relationships as relationshipsTable, tags, TABLES_CHILD_FIRST } from './schema.js'
 import { linkTagsToEvent } from '../services/tags.service.js'
 import type { DatePrecision, EventType, RelationshipType } from 'shared'
 
@@ -205,11 +205,9 @@ const relationships: SeedRelationship[] = [
 async function seed() {
   await db.transaction(async (tx) => {
     console.log('Clearing existing data...')
-    await tx.delete(relationshipsTable)
-    await tx.delete(eventTags)
-    await tx.delete(tags)
-    await tx.delete(media)
-    await tx.delete(eventsTable)
+    for (const table of TABLES_CHILD_FIRST) {
+      await tx.delete(table)
+    }
 
     console.log('Inserting events...')
     for (const event of events) {
