@@ -1,60 +1,68 @@
-import { db } from '../db/index.js'
+import { and, eq, sql } from 'drizzle-orm'
+import { db, type Executor } from '../db/index.js'
+import { events, eventTags, tags } from '../db/schema.js'
 import { NotFoundError } from '../errors.js'
 import type { Tag } from 'shared'
 
-export function getAllTags(): Tag[] {
-  return db.prepare('SELECT * FROM tags ORDER BY name ASC').all() as Tag[]
+const TAG_COLUMNS = { id: tags.id, name: tags.name }
+
+// Names sort by byte, whatever the database's locale.
+const BY_NAME = sql`${tags.name} COLLATE "C" ASC`
+
+export async function getAllTags(): Promise<Tag[]> {
+  return db.select(TAG_COLUMNS).from(tags).orderBy(BY_NAME)
 }
 
-export function getTagById(id: number): Tag | null {
-  return db.prepare('SELECT * FROM tags WHERE id = ?').get(id) as Tag | null
-}
-
-export function deleteTag(id: number): boolean {
-  const result = db.prepare('DELETE FROM tags WHERE id = ?').run(id)
-  return result.changes > 0
-}
-
-export function getTagsForEvent(eventId: string): Tag[] {
+export async function getTagsForEvent(eventId: string): Promise<Tag[]> {
   return db
-    .prepare(
-      `
-    SELECT t.* FROM tags t
-    JOIN event_tags et ON t.id = et.tag_id
-    WHERE et.event_id = ?
-    ORDER BY t.name ASC
-  `,
-    )
-    .all(eventId) as Tag[]
+    .select(TAG_COLUMNS)
+    .from(tags)
+    .innerJoin(eventTags, eq(tags.id, eventTags.tagId))
+    .where(eq(eventTags.eventId, eventId))
+    .orderBy(BY_NAME)
+}
+
+// The tag named `name`, made where none exists. A request that makes the same tag at the same moment
+// takes the one that request made.
+async function tagNamed(executor: Executor, name: string): Promise<Tag> {
+  const [found] = await executor.select(TAG_COLUMNS).from(tags).where(eq(tags.name, name))
+  if (found) return found
+  const [made] = await executor.insert(tags).values({ name }).onConflictDoNothing({ target: tags.name }).returning(TAG_COLUMNS)
+  if (made) return made
+  const [raced] = await executor.select(TAG_COLUMNS).from(tags).where(eq(tags.name, name))
+  return raced
 }
 
 // Links the event to each named tag, creates the tags that do not exist, and returns them all.
 // Names are trimmed and lowercased first, so names that differ only in case or outer whitespace
 // are one tag. A tag the event already carries keeps its one link.
-export function linkTagsToEvent(eventId: string, tagNames: string[]): Tag[] {
-  const findTag = db.prepare('SELECT * FROM tags WHERE name = ?')
-  const insertTag = db.prepare('INSERT INTO tags (name) VALUES (?) RETURNING *')
-  const linkTag = db.prepare('INSERT INTO event_tags (event_id, tag_id) VALUES (?, ?) ON CONFLICT DO NOTHING')
-
+export async function linkTagsToEvent(executor: Executor, eventId: string, tagNames: string[]): Promise<Tag[]> {
   const names = new Set(tagNames.map((name) => name.trim().toLowerCase()))
-  return [...names].map((name) => {
-    const tag = (findTag.get(name) ?? insertTag.get(name)) as Tag
-    linkTag.run(eventId, tag.id)
+  const linked: Tag[] = []
+  for (const name of names) {
+    const tag = await tagNamed(executor, name)
+    await executor.insert(eventTags).values({ eventId, tagId: tag.id }).onConflictDoNothing()
+    linked.push(tag)
+  }
+  return linked
+}
+
+export async function addTagToEvent(eventId: string, tagName: string): Promise<Tag> {
+  return db.transaction(async (tx) => {
+    const [event] = await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId))
+    if (!event) {
+      throw new NotFoundError(`Event not found: ${eventId}`)
+    }
+
+    const [tag] = await linkTagsToEvent(tx, eventId, [tagName])
     return tag
   })
 }
 
-export function addTagToEvent(eventId: string, tagName: string): Tag {
-  const eventExists = db.prepare('SELECT 1 FROM events WHERE id = ?').get(eventId)
-  if (!eventExists) {
-    throw new NotFoundError(`Event not found: ${eventId}`)
-  }
-
-  const [tag] = linkTagsToEvent(eventId, [tagName])
-  return tag
-}
-
-export function removeTagFromEvent(eventId: string, tagId: number): boolean {
-  const result = db.prepare('DELETE FROM event_tags WHERE event_id = ? AND tag_id = ?').run(eventId, tagId)
-  return result.changes > 0
+export async function removeTagFromEvent(eventId: string, tagId: number): Promise<boolean> {
+  const removed = await db
+    .delete(eventTags)
+    .where(and(eq(eventTags.eventId, eventId), eq(eventTags.tagId, tagId)))
+    .returning({ tagId: eventTags.tagId })
+  return removed.length > 0
 }

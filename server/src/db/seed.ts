@@ -1,5 +1,8 @@
-import { db, initializeDatabase } from './index.js'
+import { sql } from 'drizzle-orm'
+import { db, closeDatabase } from './index.js'
+import { events as eventsTable, relationships as relationshipsTable, tags, TABLES_CHILD_FIRST } from './schema.js'
 import { linkTagsToEvent } from '../services/tags.service.js'
+import type { DatePrecision, EventType, RelationshipType } from 'shared'
 
 interface SeedEvent {
   id: string
@@ -8,17 +11,17 @@ interface SeedEvent {
   details?: string
   date_start: string
   date_end?: string
-  date_precision: string
+  date_precision: DatePrecision
   date_display?: string
-  is_bce: number
-  type: string
+  is_bce: boolean
+  type: EventType
   tags: string[]
 }
 
 interface SeedRelationship {
   source_id: string
   target_id: string
-  type: string
+  type: RelationshipType
   notes?: string
 }
 
@@ -32,7 +35,7 @@ const events: SeedEvent[] = [
     date_start: '1760',
     date_end: '1840',
     date_precision: 'decade',
-    is_bce: 0,
+    is_bce: false,
     type: 'movement',
     tags: ['economics', 'technology'],
   },
@@ -45,7 +48,7 @@ const events: SeedEvent[] = [
     date_start: '1789',
     date_end: '1799',
     date_precision: 'year',
-    is_bce: 0,
+    is_bce: false,
     type: 'event',
     tags: ['politics', 'philosophy'],
   },
@@ -57,7 +60,7 @@ const events: SeedEvent[] = [
       "<p>Published in 1818, this work presents Schopenhauer's pessimistic philosophy that would later deeply influence Nietzsche, Wagner, and Freud.</p><p>Schopenhauer argues that the underlying reality of the world is irrational will, and that human suffering results from our enslavement to desire.</p>",
     date_start: '1818',
     date_precision: 'year',
-    is_bce: 0,
+    is_bce: false,
     type: 'book',
     tags: ['philosophy', 'german philosophy'],
   },
@@ -69,7 +72,7 @@ const events: SeedEvent[] = [
       '<p>Published in 1848, The Communist Manifesto presents an analytical approach to the class struggle and the conflicts of capitalism.</p><p>It outlines the theory of historical materialism and calls for the overthrow of the bourgeoisie by the proletariat.</p>',
     date_start: '1848',
     date_precision: 'year',
-    is_bce: 0,
+    is_bce: false,
     type: 'book',
     tags: ['philosophy', 'politics', 'economics'],
   },
@@ -82,7 +85,7 @@ const events: SeedEvent[] = [
     date_start: '1844',
     date_end: '1900',
     date_precision: 'year',
-    is_bce: 0,
+    is_bce: false,
     type: 'person',
     tags: ['philosophy', 'german philosophy'],
   },
@@ -94,7 +97,7 @@ const events: SeedEvent[] = [
       '<p>A philosophical novel by Russian author Fyodor Dostoevsky, published in 1880. It is considered one of the greatest novels ever written.</p><p>The novel explores deep moral questions through the story of three brothers and their father. The famous "Grand Inquisitor" chapter is particularly influential in philosophy.</p>',
     date_start: '1880',
     date_precision: 'year',
-    is_bce: 0,
+    is_bce: false,
     type: 'book',
     tags: ['literature', 'philosophy'],
   },
@@ -107,7 +110,7 @@ const events: SeedEvent[] = [
     date_start: '1883',
     date_end: '1885',
     date_precision: 'year',
-    is_bce: 0,
+    is_bce: false,
     type: 'book',
     tags: ['philosophy', 'german philosophy'],
   },
@@ -119,7 +122,7 @@ const events: SeedEvent[] = [
       '<p>First published in 1886, Beyond Good and Evil attacks past philosophers for their alleged lack of critical sense and their blind acceptance of Christian premises.</p><p>Nietzsche develops his concept of "master morality" versus "slave morality" and critiques the assumptions underlying Western philosophy.</p>',
     date_start: '1886',
     date_precision: 'year',
-    is_bce: 0,
+    is_bce: false,
     type: 'book',
     tags: ['philosophy', 'german philosophy'],
   },
@@ -133,7 +136,7 @@ const events: SeedEvent[] = [
     date_end: '399',
     date_precision: 'approximate',
     date_display: 'c. 470-399 BCE',
-    is_bce: 1,
+    is_bce: true,
     type: 'person',
     tags: ['philosophy', 'ancient greece'],
   },
@@ -146,7 +149,7 @@ const events: SeedEvent[] = [
     date_start: '375',
     date_precision: 'approximate',
     date_display: 'c. 375 BCE',
-    is_bce: 1,
+    is_bce: true,
     type: 'book',
     tags: ['philosophy', 'ancient greece'],
   },
@@ -197,56 +200,49 @@ const relationships: SeedRelationship[] = [
   },
 ]
 
-function seed() {
-  console.log('Initializing database...')
-  initializeDatabase()
+// Replaces every row in the database POSTGRES_* names with the sample data, in one transaction. Run it as the
+// app role against a database the migrations have made.
+async function seed() {
+  await db.transaction(async (tx) => {
+    console.log('Clearing existing data...')
+    for (const table of TABLES_CHILD_FIRST) {
+      await tx.delete(table)
+    }
 
-  console.log('Clearing existing data...')
-  db.exec('DELETE FROM relationships')
-  db.exec('DELETE FROM event_tags')
-  db.exec('DELETE FROM tags')
-  db.exec('DELETE FROM media')
-  db.exec('DELETE FROM events')
+    console.log('Inserting events...')
+    for (const event of events) {
+      await tx.insert(eventsTable).values({
+        id: event.id,
+        title: event.title,
+        summary: event.summary,
+        details: event.details || null,
+        dateStart: event.date_start,
+        dateEnd: event.date_end || null,
+        datePrecision: event.date_precision,
+        dateDisplay: event.date_display || null,
+        isBce: event.is_bce,
+        type: event.type,
+      })
+      await linkTagsToEvent(tx, event.id, event.tags)
+    }
 
-  console.log('Inserting events...')
-  const insertEvent = db.prepare(`
-    INSERT INTO events (id, title, summary, details, date_start, date_end, date_precision, date_display, is_bce, type)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
+    console.log('Inserting relationships...')
+    for (const rel of relationships) {
+      await tx
+        .insert(relationshipsTable)
+        .values({ sourceId: rel.source_id, targetId: rel.target_id, type: rel.type, notes: rel.notes || null })
+    }
+  })
 
-  for (const event of events) {
-    insertEvent.run(
-      event.id,
-      event.title,
-      event.summary,
-      event.details || null,
-      event.date_start,
-      event.date_end || null,
-      event.date_precision,
-      event.date_display || null,
-      event.is_bce,
-      event.type,
-    )
-
-    linkTagsToEvent(event.id, event.tags)
-  }
-
-  console.log('Inserting relationships...')
-  const insertRelationship = db.prepare(`
-    INSERT INTO relationships (source_id, target_id, type, notes)
-    VALUES (?, ?, ?, ?)
-  `)
-
-  for (const rel of relationships) {
-    insertRelationship.run(rel.source_id, rel.target_id, rel.type, rel.notes || null)
-  }
-
+  const [{ count: tagCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(tags)
   console.log('Seed completed successfully!')
   console.log(`  - ${events.length} events`)
   console.log(`  - ${relationships.length} relationships`)
-
-  const tagCount = (db.prepare('SELECT COUNT(*) as count FROM tags').get() as { count: number }).count
   console.log(`  - ${tagCount} tags`)
 }
 
-seed()
+try {
+  await seed()
+} finally {
+  await closeDatabase()
+}

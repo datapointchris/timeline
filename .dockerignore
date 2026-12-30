@@ -7,11 +7,12 @@ dist
 */dist
 **/*.tsbuildinfo
 
-# Local data — never ship the SQLite file in the image
+# A SQLite file, such as a dump being read locally, never ships in the image
 data
 *.db
 *.db-shm
 *.db-wal
+*.db.gz
 
 # Source control
 .git

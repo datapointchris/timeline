@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import { Router } from 'express'
+import { asyncRoute } from './async-route.js'
 import {
   getRelationshipsByEventId,
   createRelationship,
@@ -19,74 +20,86 @@ const CREATE_RELATIONSHIP_FIELDS: BodyFields<CreateRelationshipInput> = {
 
 const router = Router()
 
-router.get('/events/:eventId/relationships', (req: Request, res: Response) => {
-  const relationships = getRelationshipsByEventId(req.params.eventId)
-  res.json(relationships)
-})
+router.get(
+  '/events/:eventId/relationships',
+  asyncRoute(async (req: Request, res: Response) => {
+    const relationships = await getRelationshipsByEventId(req.params.eventId)
+    res.json(relationships)
+  }),
+)
 
-router.post('/', (req: Request, res: Response) => {
-  const input: unknown = req.body
-  if (!acceptsOnly(input, CREATE_RELATIONSHIP_FIELDS, res)) return
+router.post(
+  '/',
+  asyncRoute(async (req: Request, res: Response) => {
+    const input: unknown = req.body
+    if (!acceptsOnly(input, CREATE_RELATIONSHIP_FIELDS, res)) return
 
-  if (!input.source_id || !input.target_id || !input.type) {
-    sendError(res, 400, 'source_id, target_id, and type are required')
-    return
-  }
-
-  try {
-    const relationship = createRelationship(input)
-    res.status(201).json(relationship)
-  } catch (error) {
-    if (error instanceof NotFoundError) {
-      sendError(res, 404, error.message, error.code)
+    if (!input.source_id || !input.target_id || !input.type) {
+      sendError(res, 400, 'source_id, target_id, and type are required')
       return
     }
-    if (error instanceof InvalidRelationshipTypeError || error instanceof SelfRelationshipError) {
-      sendError(res, 400, error.message, error.code)
+
+    try {
+      const relationship = await createRelationship(input)
+      res.status(201).json(relationship)
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError(res, 404, error.message, error.code)
+        return
+      }
+      if (error instanceof InvalidRelationshipTypeError || error instanceof SelfRelationshipError) {
+        sendError(res, 400, error.message, error.code)
+        return
+      }
+      if (isDuplicateKey(error)) {
+        sendError(res, 409, 'This relationship already exists', 'duplicate')
+        return
+      }
+      throw error
+    }
+  }),
+)
+
+router.get(
+  '/:id',
+  asyncRoute(async (req: Request, res: Response) => {
+    const id = parseInt(req.params.id, 10)
+
+    if (isNaN(id)) {
+      sendError(res, 400, 'Invalid relationship id')
       return
     }
-    if (isDuplicateKey(error)) {
-      sendError(res, 409, 'This relationship already exists', 'duplicate')
+
+    const relationship = await getRelationshipById(id)
+
+    if (!relationship) {
+      sendError(res, 404, 'Relationship not found')
       return
     }
-    throw error
-  }
-})
 
-router.get('/:id', (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10)
+    res.json(relationship)
+  }),
+)
 
-  if (isNaN(id)) {
-    sendError(res, 400, 'Invalid relationship id')
-    return
-  }
+router.delete(
+  '/:id',
+  asyncRoute(async (req: Request, res: Response) => {
+    const id = parseInt(req.params.id, 10)
 
-  const relationship = getRelationshipById(id)
+    if (isNaN(id)) {
+      sendError(res, 400, 'Invalid relationship id')
+      return
+    }
 
-  if (!relationship) {
-    sendError(res, 404, 'Relationship not found')
-    return
-  }
+    const deleted = await deleteRelationship(id)
 
-  res.json(relationship)
-})
+    if (!deleted) {
+      sendError(res, 404, 'Relationship not found')
+      return
+    }
 
-router.delete('/:id', (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10)
-
-  if (isNaN(id)) {
-    sendError(res, 400, 'Invalid relationship id')
-    return
-  }
-
-  const deleted = deleteRelationship(id)
-
-  if (!deleted) {
-    sendError(res, 404, 'Relationship not found')
-    return
-  }
-
-  res.status(204).send()
-})
+    res.status(204).send()
+  }),
+)
 
 export default router

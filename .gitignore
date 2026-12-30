@@ -17,10 +17,10 @@ dist/
 # Build outputs
 *.tsbuildinfo
 
-# The dev database and its WAL sidecars. Production lives at
-# /var/db/timeline/timeline.db on the production host and never enters the repo.
-# Regenerate a local one with `npm --prefix server run db:seed`.
+# A SQLite file, such as a dump of the store being read locally, never enters
+# the repo, because its rows are personal records.
 data/
 *.db
 *.db-shm
 *.db-wal
+*.db.gz

@@ -1,0 +1,96 @@
+# server/src/db/apply-migrations.ts from the server's own image, against the
+# Postgres the server uses. It logs in from Secret postgres, which holds the
+# same five POSTGRES_* keys as app/'s postgres-app, as the role that owns the
+# schema, so only this Job can change it. Each migration keeps the release
+# before it working, so the old pod serves on the new schema while the new one
+# starts.
+#
+# The cluster supplies Secret postgres and the NetworkPolicy this pod reaches
+# Postgres and the cluster's DNS through.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: timeline-migrate
+  labels:
+    app.kubernetes.io/instance: timeline-migrate
+    app.kubernetes.io/component: migration
+automountServiceAccountToken: false
+---
+# A Job's pod template cannot change once created, so Flux's force annotation
+# replaces the Job when a release changes its image, and that runs the next
+# migration. It sets no ttlSecondsAfterFinished: Flux would recreate a Job the
+# TTL deleted, and run it again. Applied without Flux, delete the finished Job
+# before applying a new release.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: timeline-migrate
+  labels:
+    app.kubernetes.io/instance: timeline-migrate
+    app.kubernetes.io/component: migration
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+    kubernetes.io/description: Migrates the timeline Postgres schema to the release's newest before its server rolls out
+    ignore-check.kube-linter.io/job-ttl-seconds-after-finished: 'Flux recreates a Job its TTL deleted, and would run the migration again'
+spec:
+  # The script retries its first connection, which covers a Postgres that is
+  # still starting and a policy that admits the pod late. A retry here covers a
+  # try that failed for another reason. Each try is idempotent: drizzle applies
+  # the pending migrations and their version rows in one transaction. The
+  # deadline stays above (backoffLimit + 1) tries of CONNECT_SECONDS plus
+  # ATTEMPT_SECONDS, from server/src/db/apply-migrations.ts, with the Job's
+  # backoff between them.
+  backoffLimit: 1
+  activeDeadlineSeconds: 180
+  # A drain or a preemption spends no retry.
+  podFailurePolicy:
+    rules:
+      - action: Ignore
+        onPodConditions:
+          - type: DisruptionTarget
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: timeline-migrate
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      serviceAccountName: timeline-migrate
+      automountServiceAccountToken: false
+      # A Service named postgres in the namespace would otherwise set
+      # POSTGRES_PORT to a URL, over the Secret's port.
+      enableServiceLinks: false
+      # The pod names its uid, because an admission policy reads the pod spec and
+      # never the image's USER. 10035 is the image's USER too.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10035
+        runAsGroup: 10035
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: timeline
+          imagePullPolicy: IfNotPresent
+          # The image sets TIMELINE_MIGRATIONS_DIR to the SQL it carries.
+          command: [node, server/dist/db/apply-migrations.js]
+          envFrom:
+            - secretRef:
+                name: postgres
+          # The release's one migration from an empty database peaked at 83 MiB
+          # of cgroup memory under a 512 MiB limit, and at 50 MiB under this
+          # limit, read from memory.peak in the image under Docker against a
+          # local Postgres 16 on 2026-12-29. node sizes its heap to the limit.
+          # The limit equals the request, so the pod never uses more memory
+          # than the scheduler set aside for it.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

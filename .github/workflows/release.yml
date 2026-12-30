@@ -5,10 +5,6 @@ name: Release
 # timeline/manifests:<semver> on ghcr.io, for a Flux OCIRepository to follow by
 # semver range. The image and the manifests are signed keylessly, under a
 # certificate naming this file on main.
-#
-# docker-publish.yml still deploys the host from timeline:sha-<12> on every
-# push. This workflow's image carries the version alone, so neither workflow
-# moves a tag the other pinned by digest.
 on:
   push:
     branches: [main]
@@ -36,6 +32,7 @@ jobs:
   validate:
     uses: ./.github/workflows/validate.yml
     permissions:
+      packages: read
       id-token: write
       actions: write
       contents: read
