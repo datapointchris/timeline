@@ -38,6 +38,9 @@ const showRelationshipPicker = ref(false)
 const pendingRelationships = ref<CreateRelationshipInput[]>([])
 const existingRelationships = ref<RelationshipWithEvent[]>([])
 const relationshipsToDelete = ref<number[]>([])
+// The edited event's updated_at as the form loaded it. The update sends it, so the server refuses
+// the write where the event was written since.
+const loadedUpdatedAt = ref('')
 
 const form = ref<{
   id: string
@@ -127,6 +130,7 @@ function loadEventData() {
       tags: event.tags.map((t) => t.name),
     }
     editor.value?.commands.setContent(event.details || '')
+    loadedUpdatedAt.value = event.updated_at
     existingRelationships.value = [...event.relationships]
     isEditing.value = true
   }
@@ -198,6 +202,7 @@ async function handleSubmit() {
   try {
     if (isEditing.value) {
       const data: UpdateEventInput = {
+        updated_at: loadedUpdatedAt.value,
         title: form.value.title,
         summary: form.value.summary || undefined,
         details: form.value.details || undefined,

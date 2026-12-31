@@ -114,6 +114,11 @@ Events are written with `POST`, `PUT` and `DELETE` under `/api/events`. A tag is
 /api/tags/events/<id>/tags`, and a relationship with `POST /api/relationships`. `server/src/routes/`
 holds every route. An event read carries a `media` list, and no route writes to it.
 
+A `PUT` changes only the fields its body names, and its body must carry `updated_at` as the event
+read gave it. Where the event was written after that read, the `PUT` is refused with 409, code
+`event_changed`, and nothing is written. So a page left open cannot overwrite a newer edit, and its
+writer reloads the event before editing again.
+
 A write body may name only the fields its route reads. Any other field is refused before anything
 is written, with 422, code `unknown_field`, and `field` naming it. A misspelled field is therefore an
 error rather than a change silently left out.

@@ -209,7 +209,11 @@ export async function createEvent(input: CreateEventInput): Promise<TimelineEven
   })
 }
 
-export async function updateEvent(id: string, input: UpdateEventInput): Promise<TimelineEvent | null> {
+// Writes the change only where the event's updated_at still equals loadedAt, the one its writer read.
+// The comparison is to the millisecond, the precision JSON carries, because a row written with the
+// column's default holds microseconds. Where nothing matched, a second read tells a deleted event from
+// one written since.
+export async function updateEvent(id: string, input: UpdateEventInput, loadedAt: Date): Promise<TimelineEvent | 'not_found' | 'changed'> {
   const changes: Partial<typeof events.$inferInsert> = { updatedAt: new Date() }
 
   if (input.title !== undefined) changes.title = input.title
@@ -222,8 +226,15 @@ export async function updateEvent(id: string, input: UpdateEventInput): Promise<
   if (input.is_bce !== undefined) changes.isBce = Boolean(input.is_bce)
   if (input.type !== undefined) changes.type = input.type
 
-  const [event] = await db.update(events).set(changes).where(eq(events.id, id)).returning(EVENT_COLUMNS)
-  return event ? toTimelineEvent(event) : null
+  const [event] = await db
+    .update(events)
+    .set(changes)
+    .where(and(eq(events.id, id), sql`date_trunc('milliseconds', ${events.updatedAt}) = ${loadedAt.toISOString()}::timestamptz`))
+    .returning(EVENT_COLUMNS)
+  if (event) return toTimelineEvent(event)
+
+  const [held] = await db.select({ id: events.id }).from(events).where(eq(events.id, id))
+  return held ? 'changed' : 'not_found'
 }
 
 export async function deleteEvent(id: string): Promise<boolean> {

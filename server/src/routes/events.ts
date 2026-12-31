@@ -6,7 +6,8 @@ import { isDuplicateKey, sendError } from '../errors.js'
 import { acceptsOnly, type BodyFields } from '../request-body.js'
 import type { CreateEventInput, UpdateEventInput } from 'shared'
 
-const UPDATE_EVENT_FIELDS: BodyFields<UpdateEventInput> = {
+// The fields an event's create and update both write.
+const EVENT_FIELDS: BodyFields<Omit<UpdateEventInput, 'updated_at'>> = {
   title: true,
   summary: true,
   details: true,
@@ -18,8 +19,13 @@ const UPDATE_EVENT_FIELDS: BodyFields<UpdateEventInput> = {
   type: true,
 }
 
+const UPDATE_EVENT_FIELDS: BodyFields<UpdateEventInput> = {
+  ...EVENT_FIELDS,
+  updated_at: true,
+}
+
 const CREATE_EVENT_FIELDS: BodyFields<CreateEventInput> = {
-  ...UPDATE_EVENT_FIELDS,
+  ...EVENT_FIELDS,
   id: true,
   tags: true,
 }
@@ -111,14 +117,24 @@ router.put(
     const input: unknown = req.body
     if (!acceptsOnly(input, UPDATE_EVENT_FIELDS, res)) return
 
-    const event = await updateEvent(req.params.id, input)
-
-    if (!event) {
-      sendError(res, 404, 'Event not found')
+    const loadedAt = typeof input.updated_at === 'string' ? new Date(input.updated_at) : null
+    if (!loadedAt || Number.isNaN(loadedAt.getTime())) {
+      sendError(res, 400, 'updated_at is required, as the event read gave it')
       return
     }
 
-    res.json(event)
+    const result = await updateEvent(req.params.id, input, loadedAt)
+
+    if (result === 'not_found') {
+      sendError(res, 404, 'Event not found')
+      return
+    }
+    if (result === 'changed') {
+      sendError(res, 409, 'This event changed after you opened it. Reload it, then make your edit again.', 'event_changed')
+      return
+    }
+
+    res.json(result)
   }),
 )
 

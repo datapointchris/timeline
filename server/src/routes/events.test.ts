@@ -155,24 +155,39 @@ describe('Events API', () => {
 
   describe('PUT /api/events/:id', () => {
     it('should update an event', async () => {
-      await request(app).post('/api/events').send({ id: 'update-me', title: 'Original' })
+      const created = await request(app).post('/api/events').send({ id: 'update-me', title: 'Original' })
 
-      const response = await request(app).put('/api/events/update-me').send({ title: 'Updated Title' })
+      const response = await request(app).put('/api/events/update-me').send({ updated_at: created.body.updated_at, title: 'Updated Title' })
 
       expect(response.status).toBe(200)
       expect(response.body.title).toBe('Updated Title')
     })
 
     it('should return 404 for non-existent event', async () => {
-      const response = await request(app).put('/api/events/non-existent').send({ title: 'Updated' })
+      const response = await request(app).put('/api/events/non-existent').send({ updated_at: new Date().toISOString(), title: 'Updated' })
 
       expect(response.status).toBe(404)
     })
 
-    it('should refuse a field it does not read, and write nothing', async () => {
-      await request(app).post('/api/events').send({ id: 'strict-update', title: 'Original' })
+    it('should refuse a write made from a read older than the last write, and keep the newer one', async () => {
+      const created = await request(app).post('/api/events').send({ id: 'two-tabs', title: 'Original' })
+      const first = await request(app).put('/api/events/two-tabs').send({ updated_at: created.body.updated_at, title: 'Newer' })
+      expect(first.status).toBe(200)
 
-      const response = await request(app).put('/api/events/strict-update').send({ title: 'Changed', subtitle: 'Changed' })
+      const stale = await request(app).put('/api/events/two-tabs').send({ updated_at: created.body.updated_at, title: 'Older' })
+
+      expect(stale.status).toBe(409)
+      expect(stale.body.code).toBe('event_changed')
+      const stored = await request(app).get('/api/events/two-tabs')
+      expect(stored.body.title).toBe('Newer')
+    })
+
+    it('should refuse a field it does not read, and write nothing', async () => {
+      const created = await request(app).post('/api/events').send({ id: 'strict-update', title: 'Original' })
+
+      const response = await request(app)
+        .put('/api/events/strict-update')
+        .send({ updated_at: created.body.updated_at, title: 'Changed', subtitle: 'Changed' })
 
       expect(response.status).toBe(422)
       expect(response.body.code).toBe('unknown_field')

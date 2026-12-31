@@ -93,7 +93,11 @@ export interface CreateEventInput {
   tags?: string[]
 }
 
+// A field left out stays as it is. updated_at is the event's updated_at as the writer read it. The
+// server refuses the write with 409 `event_changed` where the event was written after that read, so
+// a page left open cannot overwrite a newer edit with its older copy.
 export interface UpdateEventInput {
+  updated_at: string
   title?: string
   summary?: string
   details?: string

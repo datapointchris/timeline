@@ -11,6 +11,7 @@ export type ErrorCode =
   | 'invalid_relationship_type'
   | 'self_relationship'
   | 'duplicate'
+  | 'event_changed'
   | 'unknown_field'
   | 'database_unavailable'
 
